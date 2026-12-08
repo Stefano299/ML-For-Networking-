@@ -26,7 +26,7 @@ Everyone works **only on their own notebook**: never edit someone else's `.ipynb
 
 All in `src/data.py` and `src/evaluation.py`:
 
-- **Data**: `load_train_test()` → same 80/20 split by `Flow.ID` (seed 42), 64 features, **not scaled**.
+- **Data**: `load_train_test()` → same 80/20 split by `Flow.ID` (seed 42), 36 features, **not scaled**.
   It takes ~1 minute (it reads the 200 MB CSV), load it once at the top of the notebook.
 - **Label**: `make_ovr_target(y_train, app)` → 0/1 for the app. All the 10 apps (`APPS`) are required.
 - **Normalization inside each fold**: `with_scaler(model)` puts `LogMinMaxScaler` (log1p + Min-Max, the same as
