@@ -1,0 +1,11 @@
+model,app,cv_f1_mean,cv_f1_std,fit_time_s,predict_time_s,best_params,notes
+svm_linear,YOUTUBE,0.6576668599067419,0.001368831479417,2.2722516536712645,0.0603970050811767,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,AMAZON,0.7194748402654457,0.0024989158314585,2.0270783424377443,0.0580860614776611,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,GMAIL,0.3184547228886172,0.0021873974822252,2.0843517780303955,0.056020975112915,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,WINDOWS_UPDATE,0.4076574056925056,0.0046085024423773,1.9435941696166992,0.0578395843505859,"{""model__C"": 10.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,MICROSOFT,0.306331680679972,0.0007525065292455,2.659414863586426,0.0484500408172607,"{""model__C"": 100.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,FACEBOOK,0.4680572975055478,0.0047644970450878,2.1593669414520265,0.0551295280456543,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,DROPBOX,0.6675665992762774,0.0119226715063981,2.058509874343872,0.0552380561828613,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,SKYPE,0.203709313543307,0.0016283238918016,2.0305399894714355,0.0558343887329101,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,TWITTER,0.1108754961472366,0.0009293979357008,2.660545587539673,0.0564630031585693,"{""model__C"": 0.1, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,CLOUDFLARE,0.24702726130260677,0.001933118184564158,2.8089409351348875,0.05244655609130859,"{""model__C"": 100.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds

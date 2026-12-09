@@ -1,0 +1,11 @@
+model,app,cv_f1_mean,cv_f1_std,fit_time_s,predict_time_s,best_params,notes
+baseline_majority,YOUTUBE,0.0,0.0,0.0556439876556396,0.0110665798187255,{},cv_accuracy=0.6617
+baseline_majority,AMAZON,0.0,0.0,0.049814748764038,0.0105932712554931,{},cv_accuracy=0.8279
+baseline_majority,GMAIL,0.0,0.0,0.0508617877960205,0.0124086380004882,{},cv_accuracy=0.9203
+baseline_majority,WINDOWS_UPDATE,0.0,0.0,0.0530788898468017,0.011095905303955,{},cv_accuracy=0.9317
+baseline_majority,MICROSOFT,0.0,0.0,0.0497954368591308,0.0125884056091308,{},cv_accuracy=0.8916
+baseline_majority,FACEBOOK,0.0,0.0,0.0482860088348388,0.0108594417572021,{},cv_accuracy=0.9425
+baseline_majority,DROPBOX,0.0,0.0,0.0488072395324707,0.0108540534973144,{},cv_accuracy=0.9503
+baseline_majority,SKYPE,0.0,0.0,0.047904634475708,0.010804796218872,{},cv_accuracy=0.9393
+baseline_majority,TWITTER,0.0,0.0,0.0469138622283935,0.009830617904663,{},cv_accuracy=0.9638
+baseline_majority,CLOUDFLARE,0.0,0.0,0.04784097671508789,0.010562610626220704,{},cv_accuracy=0.9708
