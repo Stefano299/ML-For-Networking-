@@ -1,0 +1,11 @@
+model,app,cv_f1_mean,cv_f1_std,fit_time_s,predict_time_s,best_params,notes
+decision_tree,YOUTUBE,0.8711394303972382,0.0014073958586484,10.266974496841431,0.0986940860748291,"{""model__class_weight"": ""balanced"", ""model__max_depth"": 20, ""model__min_samples_leaf"": 1}",
+decision_tree,AMAZON,0.8553049670961357,0.002460337790003,9.266352224349976,0.1056806564331054,"{""model__class_weight"": null, ""model__max_depth"": null, ""model__min_samples_leaf"": 10}",
+decision_tree,GMAIL,0.6774447362507139,0.0018800626986291,9.021475648880005,0.118442964553833,"{""model__class_weight"": null, ""model__max_depth"": null, ""model__min_samples_leaf"": 10}",
+decision_tree,WINDOWS_UPDATE,0.9006419067192264,0.0016249653931877,11.114582300186155,0.1028260231018066,"{""model__class_weight"": null, ""model__max_depth"": 20, ""model__min_samples_leaf"": 10}",
+decision_tree,MICROSOFT,0.7468530963168561,0.0040650978272895,10.114912080764771,0.1038047790527343,"{""model__class_weight"": null, ""model__max_depth"": 20, ""model__min_samples_leaf"": 1}",
+decision_tree,FACEBOOK,0.9201775604731292,0.0021274985693094,10.66327757835388,0.1111701011657714,"{""model__class_weight"": null, ""model__max_depth"": 20, ""model__min_samples_leaf"": 10}",
+decision_tree,DROPBOX,0.8804844877595814,0.0058980446271778,13.734782552719116,0.1235294342041015,"{""model__class_weight"": null, ""model__max_depth"": null, ""model__min_samples_leaf"": 10}",
+decision_tree,SKYPE,0.6780888464202123,0.0105192482720252,10.591831254959107,0.1051886558532714,"{""model__class_weight"": ""balanced"", ""model__max_depth"": null, ""model__min_samples_leaf"": 1}",
+decision_tree,TWITTER,0.5338696557437543,0.01151233283257,9.302929973602296,0.098819875717163,"{""model__class_weight"": null, ""model__max_depth"": null, ""model__min_samples_leaf"": 10}",
+decision_tree,CLOUDFLARE,0.7647242487024981,0.002644325285968778,7.522686290740967,0.10594425201416016,"{""model__class_weight"": null, ""model__max_depth"": 20, ""model__min_samples_leaf"": 1}",

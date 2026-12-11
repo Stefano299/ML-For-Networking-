@@ -28,17 +28,52 @@ REDUNDANT_FEATURES = [
     "Packet.Length.Variance",  # = Packet.Length.Std^2
 ]
 
+# Features with |Pearson| >= 0.9 with a feature that has a higher mutual information with the app
+# (EDA, end of Section 1.3: select_non_redundant on the normalized training set, log1p + Min-Max, without the
+# 3 copies above). In the comment: the kept feature(s) and r. Also these are still in model_ready.csv,
+# load_model_ready() removes them
+CORRELATED_FEATURES = [
+    "Max.Packet.Length",            # Fwd.Packet.Length.Max (0.94), Bwd.Packet.Length.Max (0.93)
+    "Bwd.Packet.Length.Mean",       # Bwd.Packet.Length.Max (0.985)
+    "Total.Length.of.Fwd.Packets",  # Fwd.Packet.Length.Max (0.97)
+    "Total.Length.of.Bwd.Packets",  # Bwd.Packet.Length.Max (0.97)
+    "Fwd.Packet.Length.Std",        # Fwd.Packet.Length.Max (0.95)
+    "Average.Packet.Size",          # Fwd.Packet.Length.Max (0.91), Bwd.Packet.Length.Max (0.92)
+    "Packet.Length.Mean",           # Fwd.Packet.Length.Max (0.91), Bwd.Packet.Length.Max (0.93)
+    "Packet.Length.Std",            # Fwd.Packet.Length.Max (0.92), Bwd.Packet.Length.Max (0.92)
+    "Flow.Duration",                # Flow.IAT.Max (0.99)
+    "Bwd.Packet.Length.Std",        # Bwd.Packet.Length.Max (0.94)
+    "Bwd.IAT.Total",                # Bwd.IAT.Max (0.996)
+    "Fwd.IAT.Total",                # Fwd.IAT.Max (0.996)
+    "Fwd.Packets.s",                # Flow.IAT.Max (-0.96)
+    "Flow.IAT.Mean",                # Flow.IAT.Max (0.94)
+    "Flow.Packets.s",               # Flow.IAT.Max (-0.96)
+    "Fwd.IAT.Mean",                 # Fwd.IAT.Max (0.98)
+    "Bwd.IAT.Std",                  # Bwd.IAT.Max (0.95)
+    "Bwd.IAT.Mean",                 # Bwd.IAT.Max (0.98)
+    "Fwd.IAT.Std",                  # Fwd.IAT.Max (0.90), Flow.IAT.Std (0.905)
+    "Total.Fwd.Packets",            # Fwd.Header.Length (0.99)
+    "Idle.Min",                     # Idle.Max (0.999)
+    "Idle.Mean",                    # Idle.Max (1.00)
+    "Total.Backward.Packets",       # Bwd.Header.Length (0.94)
+    "Active.Max",                   # Idle.Max (0.94), Active.Min (0.94)
+    "Active.Mean",                  # Idle.Max (0.94), Active.Min (0.95)
+    "Idle.Std",                     # Active.Std (0.92)
+    "PSH.Flag.Count",               # ACK.Flag.Count (-0.98)
+    "ECE.Flag.Count",               # RST.Flag.Count (0.995)
+]
+
 
 def load_dataset(path="data/processed/dataset_10apps.csv"):
     return pd.read_csv(path, low_memory=False)
 
 
 def load_model_ready(path="data/processed/model_ready.csv", groups_path="data/processed/groups.csv"):
-    # Loads X, y and groups saved by the preprocessing, without the redundant features.
-    # This is used for section 2-4
+    # Loads X, y and groups saved by the preprocessing, without the copies and the correlated features
+    # (36 features). This is used for section 2-4
     data = pd.read_csv(path)
     y = data["label"]
-    X = data.drop(columns=["label"] + REDUNDANT_FEATURES)
+    X = data.drop(columns=["label"] + REDUNDANT_FEATURES + CORRELATED_FEATURES)
     groups = pd.read_csv(groups_path)["Flow.ID"]
     return X, y, groups
 
