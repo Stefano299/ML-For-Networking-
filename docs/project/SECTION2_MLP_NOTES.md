@@ -7,38 +7,23 @@
 
 ## Status
 
-| Step                                                                               | State                                  |
-| ---------------------------------------------------------------------------------- | -------------------------------------- |
-| `MLP` class, `train_mlp`, `predict` / `predict_proba`, `save_mlp` / `load_mlp`     | done                                   |
-| First MLP for YOUTUBE saved in `results/models/` (early delivery for Sections 3–4) | done (v0), replaced by the final model |
-| Cross-validation + grid search, `mlp.csv` for the 10 apps                          | done                                   |
-| Validation curve, training curve, rationale                                        | done                                   |
-| Final model for YOUTUBE in `results/models/`, informational test metrics           | done (see Results)                     |
-| Speed-up of the CV: fold data computed once (done); bigger batches (optional)      | partly done                            |
+| Step                                                                                         | State                         |
+| -------------------------------------------------------------------------------------------- | ----------------------------- |
+| `MLP` (1 logit, activation as a hyperparameter), `train_mlp`, `predict`, `save_mlp`, `TwoLogits` | done (2026-12-11)          |
+| Notebook 2.1–2.3 for the 36 features: staged search, 10 apps, seeds, final model             | done, run from an empty cache (2026-12-11) |
+| `results/section2/mlp_grid.csv` (cache, 63 configurations)                                   | done                          |
+| `results/section2/mlp.csv` (10 apps), `results/models/mlp_youtube.*`                         | done                          |
+| Results and comments in this file and in the notebook                                        | done                          |
+
+**For Sections 3–4:** `results/models/mlp_youtube.*` is the new model: 36 inputs, (128, 64, 32) with `tanh`, one
+logit. In ART it is used through `TwoLogits` (see "Using and retraining the model"). A copy of the old model (64
+features, 2 logits) would be refused by `load_mlp` with a clear error.
 
 ## Open points for the group
 
-1. **2 logits + `CrossEntropyLoss` instead of 1 logit + `BCEWithLogitsLoss`.** The template in `SECTION2_RULES.md`
-   says "BCE loss, `pos_weight`"; `PROJECT_WORKFLOW_GUIDE.md` says "2 logits, `CrossEntropyLoss` with class weights,
-   `nb_classes=2`". I followed the second, for these reasons:
-   - **It is the same model.** With two output scores $z_0, z_1$, the softmax probability of class 1 is
-     $\frac{e^{z_1}}{e^{z_0} + e^{z_1}} = \sigma(z_1 - z_0)$ (softmax: Lecture 10): the sigmoid of a single logit
-     $h = z_1 - z_0$, i.e. the logistic regression of Lecture 06 / Lab 5. Same predictions, same metrics; only 33 redundant parameters
-     more (6,306 vs 6,273 for `hidden=(64, 32)`).
-   - **Same handling of the imbalance.** `pos_weight` of BCE multiplies the loss of the positives;
-     `CrossEntropyLoss(weight=[w_0, w_1])` does the same with $w_0 = 1$, $w_1 =$ `pos_weight`. We use the
-     scikit-learn "balanced" formula $w_c = m / (2 m_c)$, so `class_weight ∈ {None, "balanced"}` means the same
-     thing for the MLP and for the sklearn models.
-   - **It is what ART expects.** `PyTorchClassifier(nb_classes=2)` works with outputs of shape `(batch, nb_classes)`
-     and one-hot labels with `nb_classes` columns; it is the format of ART's official `get_started_pytorch.py`
-     cited by the project PDF. A single-output model is not the standard case and, depending on the ART version,
-     needs label/loss adaptations or fails in the gradient computation of FGSM/PGD. Since the model is the same,
-     the 2-logit form removes a risk in Section 3 at no cost.
-   - The output is still raw logits, no softmax in `forward()` (`CODING_STYLE_GUIDE.md`).
-
-   What changes for the rules: in the MLP template, "BCE loss" → "`CrossEntropyLoss`", "`pos_weight` of
-   `BCEWithLogitsLoss`" → "`weight` of `CrossEntropyLoss`". If the group prefers the 1-logit form, it is a few lines
-   in `train_mlp` / `predict_proba`.
+None at the moment. The previous open point (2 logits + `CrossEntropyLoss` vs 1 logit + `BCEWithLogitsLoss`) is
+closed: Lecture 12 prescribes one logit and the binary cross-entropy for binary classification, as
+`SECTION2_RULES.md` does, so the MLP now uses that form (see "Design").
 
 ## Decisions the group should know
 
@@ -47,34 +32,33 @@ Already taken and motivated, no answer needed; listed here because they touch th
 - **Group's app: free choice, currently YOUTUBE.** We derived YOUTUBE from the PDF rule (group number modulo 10,
   counting AD = 30, so app 0 of the list). On 2026-11-24 the professor said the choice of the app is free (see
   `tutor_clarifications_2026-11-24.md`), so it can still be changed. Changing it means rerunning the notebook with
-  another `APP`: the grid on the new app and the final model.
-- **`class_weight` of the YOUTUBE model: a tie, the unweighted model is saved.** At `lr=3e-3` the unweighted model
-  has validation F1 0.818 ± 0.007 and the `balanced` one 0.817 ± 0.007. The rule (highest validation F1) picks the
-  unweighted one: precision 0.84, recall 0.80 on the test set. The project PDF only asks that the detector "actually
-  detects" the app, "e.g., a recall well above 0", so the requirement of Section 3 is met. The `balanced` variant
-  has the same validation F1 with the opposite trade-off (precision 0.75, recall 0.91). To switch: one training of
-  ~30 s, no cross-validation (see "Retrain from Python" with `class_weight="balanced"`). The choice must not be made
-  by comparing the two test F1.
+  another `APP`: the search on the new app and the final model.
+- **One logit, wrapped for ART.** The model returns one logit, as in Lecture 12. ART's `PyTorchClassifier` expects
+  one column per class: with one column its `predict()` returns shape `(n, 1)` and the untargeted attacks take the
+  class as the argmax over the columns, which is always 0. `TwoLogits(model)` returns the columns `(0, z)`: their
+  softmax is `(1 − σ(z), σ(z))`, the same model with the same input gradients. Checked: FGSM and PGD through ART
+  lower the recall of class 1 as expected.
 - **Scaler of the saved model: fitted on the training rows only.** `SECTION2_RULES.md` says in one place "the
   `LogMinMaxScaler` fitted on the whole `X_train`" and in another "do the same split (`group_sample` on the whole
-  `X_train`) for the final model". We follow the second: the saved scaler is fitted on the 90% used for training
-  (363,491 flows), not on the 10% early-stopping set, so the model is used with exactly the scaler it was trained
-  with and the protocol is the same as inside the CV folds. With `clip=True` the outputs stay in [0, 1] in both
-  cases. To switch: one line in 2.3 and one training.
+  `X_train`) for the final model". We follow the second: the saved scaler is fitted on the 90% used for training,
+  not on the 10% early-stopping set, so the model is used with exactly the scaler it was trained with and the
+  protocol is the same as inside the CV folds. With `clip=True` the outputs stay in [0, 1] in both cases.
 - **The saved model is in git.** `.gitignore` has the exception `!results/models/mlp_*`, so
-  `results/models/mlp_youtube.{pt,json}`, `mlp_youtube_scaler.joblib` and `mlp_youtube_params.json` (~80 KB in
-  total) are committed and Sections 3–4 get them with a `git pull`.
+  `results/models/mlp_youtube.{pt,json}`, `mlp_youtube_scaler.joblib` and `mlp_youtube_params.json` are committed
+  and Sections 3–4 get them with a `git pull`.
 
 ## How it works (overview)
 
-The detector is a small neural network that reads the 64 flow features (after the Section 1 preprocessing and
-scaling) and outputs two scores, one for "other app" and one for "the app". The larger score is the prediction.
+The detector is a small neural network (a multilayer perceptron, Lecture 12) that reads the 36 flow features (after
+the Section 1 preprocessing and scaling) and outputs one score, the logit of "the app". Its sigmoid is the
+probability of the app; above 0.5 the flow is predicted as the app.
 
-Training is the usual ERM: we look for the weights that minimize the average cross-entropy loss on the training
-flows, using Adam (mini-batch gradient descent). To decide when to stop we watch the loss on a small held-out part of
-the training data (early stopping): training stops when that loss stops improving, and we keep the weights of the best
-epoch. Hyperparameters (layer sizes, learning rate, class weights) are chosen with the shared 5-fold cross-validation
-of `SECTION2_RULES.md`, with F1 of class 1 as the metric.
+Training is the usual ERM: we look for the weights that minimize the average binary cross-entropy on the training
+flows with mini-batch gradient descent, the gradients computed by backpropagation. To decide when to stop we watch the
+loss on a small held-out part of the training data (early stopping): training stops when that loss stops improving,
+and we keep the weights of the best epoch. The hyperparameters of the model (layers, neurons, activation) and of
+gradient descent (learning rate, batch size, optimizer), plus the class weights, are chosen with the shared 5-fold
+cross-validation of `SECTION2_RULES.md`, with F1 of class 1 as the metric.
 
 The trained model is saved together with its scaler, so Sections 3–4 can reload it, feed it new flows scaled in the
 same way, and wrap it in ART.
@@ -84,59 +68,85 @@ same way, and wrap it in ART.
 ### Architecture (class `MLP`)
 
 ```
-input (64 features in [0, 1]) → Linear(64, h1) → ReLU → Linear(h1, h2) → ReLU → Linear(h2, 2) → 2 logits
+input (36 features in [0, 1]) → [Linear → activation] × number of hidden layers → Linear(·, 1) → 1 logit
 ```
 
-- **Input**: the 64 features of `load_train_test()` (67 of Section 1 minus the 3 redundant ones), scaled by
-  `LogMinMaxScaler` (log1p + Min-Max, fitted on the training part only).
-- **Hidden layers** `hidden=(h1, h2)` is a hyperparameter (size of the model, Lecture 05/08). Each `Linear` is
-  $\mathbf{w}^T\mathbf{x} + b$ as in the logistic regression of Lab 5; the `ReLU` ($\max(0, z)$) between layers makes the
-  model non-linear. Without it, stacked linear layers would still be a linear classifier, and from the EDA a single
-  feature separates YOUTUBE only with AUC ≈ 0.6, so a non-linear model is needed.
-- **Output: 2 raw logits, no softmax in `forward()`**. `nn.CrossEntropyLoss` applies the (numerically stable)
-  softmax itself, and ART computes input gradients from the logits (`CODING_STYLE_GUIDE.md`: "output raw logits").
-  Class 0 = other apps, class 1 = the app.
-- Parameters: 6,306 for `hidden=(64, 32)`, 16,706 for the chosen `hidden=(128, 64)` (vs 65 for a logistic
-  regression on 64 features).
-- **Why these sizes.** The usual starting point for tabular data: a first layer of the size of the input (64) or
-  twice it (128), then a narrower one, so the network is forced to compress the 64 features towards the 2 logits;
-  two hidden layers are enough (in theory one hidden layer can already approximate any continuous function, the
-  universal approximation theorem; not covered in the lectures). With ~360k training flows
-  there are 20–60 examples per weight, so neither size can memorize the training set (train F1 ≈ val F1). We did not
-  try bigger or deeper nets: the step (64, 32) → (128, 64) gives only +0.01 F1, and a small model is faster to
-  retrain many times in Sections 3–4.
+- **Input**: the 36 features of `load_train_test()`: the 67 of Section 1 minus the 3 copies (`REDUNDANT_FEATURES`)
+  and the 28 features with $|r| \ge 0.9$ with a more informative one (`CORRELATED_FEATURES`, chosen in the EDA on the
+  training set). Scaled by `LogMinMaxScaler` (log1p + Min-Max, fitted on the training part only).
+- **Hidden layers** `hidden` (number of layers and neurons per layer) and **`activation`** (`relu` or `tanh`) are
+  the hyperparameters of the model listed in Lecture 12. Each `Linear` is $\mathbf{w}^T\mathbf{x} + b$ for every
+  neuron, as the logistic regression of Lab 5; the activation between layers makes the model non-linear. Without it,
+  stacked linear layers would still be a linear map (Lecture 12), and with the 36 features the best single feature
+  separates YOUTUBE only with AUC ≈ 0.64, so a non-linear model is needed.
+- **Output: one raw logit, no sigmoid in `forward()`.** This is the binary row of Lecture 12's table (one logit,
+  sigmoid, binary cross-entropy): `nn.BCEWithLogitsLoss` applies the (numerically stable) sigmoid itself, and the
+  lecture warns not to apply it before the loss. ART computes input gradients from the logits
+  (`CODING_STYLE_GUIDE.md`: "output raw logits").
+- **Trainable parameters** (weights + biases, counted as in Lecture 12) for the networks of the search:
+
+| `hidden`       | parameters |
+| -------------- | ---------- |
+| (64,)          | 2,433      |
+| (64, 32)       | 4,481      |
+| (128, 64)      | 13,057     |
+| (128, 64, 32)  | 15,105     |
+| (256, 128)     | 42,497     |
+
+- **Why these networks.** One, two and three hidden layers, a first layer about twice the input or more, then
+  narrower ones, so the network compresses the features towards the logit. (256, 128) is the largest: with the
+  previous features the larger network gained only +0.01 F1, but the tree and the random forest now reach 0.87–0.89 on
+  YOUTUBE against the MLP's 0.82, so it is worth checking whether more capacity closes the gap. With ~290k–360k
+  training flows even (256, 128) has 7–9 examples per parameter; the gap between training and validation F1 tells if it
+  overfits.
 
 ### Training (`train_mlp`)
 
-`train_mlp(X_tr, y_tr, X_es, y_es, hidden, lr, batch_size, max_epochs, patience, class_weight, seed, device)`
-→ `(model, history)`. Inputs are numpy arrays already scaled (the caller fits `LogMinMaxScaler` on `X_tr`).
+`train_mlp(X_tr, y_tr, X_es, y_es, hidden, activation, lr, batch_size, optimizer, max_epochs, patience,
+class_weight, seed, device)` → `(model, history)`. Inputs are numpy arrays already scaled (the caller fits
+`LogMinMaxScaler` on `X_tr`).
 
-1. **Setup.** The seed is fixed (`torch.manual_seed(SEED)`, same `SEED = 42` as the other models), so the initial
-   weights and the batch order are the same every run. The model is built with the requested `hidden` sizes and
-   moved to the GPU if there is one (`get_device()`).
-2. **Loss and optimizer.** Cross-entropy loss (the logistic loss of Lecture 06 for 2 classes), with optional
-   class weights for the imbalance: `class_weight ∈ {None, "balanced"}`, same formula as scikit-learn
-   ($w_c = m / (2 m_c)$), so errors on the minority class weigh more. It is a hyperparameter, as the rules checklist
-   asks. The optimizer is Adam (Lecture 09) with learning rate `lr`.
-3. **Epochs and batches** (Lecture 09, SGD). One epoch = one pass over the training rows, shuffled, in batches of
-   `batch_size` rows. For each batch: forward pass + loss, backpropagation, one Adam step. With ~290k training rows
-   per fold and `batch_size=512` that is ~570 updates per epoch.
-4. **Early stopping** (Lecture 08/09). At the end of every epoch the loss is computed on the early-stopping set
+1. **Setup.** The seed fixes the random initial weights and the batch order (`torch.manual_seed(seed)`, default
+   `SEED = 42` as the other models). The model is built with the requested `hidden` and `activation` and moved to
+   the GPU if there is one (`get_device()`).
+2. **Loss.** `BCEWithLogitsLoss`, with `pos_weight` for the class imbalance: `class_weight=None` → plain binary
+   cross-entropy; `class_weight="balanced"` → `pos_weight` = negatives / positives. scikit-learn's "balanced" weights
+   are $w_c = m / (2 m_c)$, whose ratio $w_1 / w_0 = m_0 / m_1$ is exactly this `pos_weight`, so "balanced" means the
+   same thing for the MLP and for the sklearn models; only the overall scale of the loss differs, which Adam ignores.
+3. **Optimizer** (`make_optimizer`): `adam` (adaptive step per weight, Lecture 09) or `sgd` (mini-batch SGD with
+   momentum 0.9). The version of gradient descent is a hyperparameter in Lecture 12, so both are tried.
+4. **Epochs and batches** (Lectures 09 and 12). One epoch = one pass over the training rows, shuffled, in batches of
+   `batch_size` rows. For each batch: forward pass and loss, backward pass (`loss.backward()`), optimizer step. With
+   ~290k training rows per fold that is ~1,140 / ~570 / ~140 updates per epoch for batch 256 / 512 / 2048.
+5. **Backpropagation.** `loss.backward()` is the backward pass of Lecture 12. During the forward pass PyTorch keeps
+   the intermediate results of every layer; in the backward pass it goes from the last layer to the first, computes
+   each upstream gradient (the $\delta$ of the lecture) once and reuses it for all the weights of the layers below,
+   adding the contributions of different paths (chain rule). This is the "compute and store, then reuse" of the
+   lecture, done by PyTorch's automatic differentiation: no derivative is written by hand. During evaluation
+   `torch.no_grad()` tells PyTorch not to keep the intermediate results, since no gradient is needed.
+6. **Early stopping** (Lectures 08, 09, 12). At the end of every epoch the loss is computed on the early-stopping set
    `X_es`. If it improved, a copy of the weights is kept; otherwise a counter grows, and after `patience` epochs
    without improvement training stops (or at `max_epochs`). The model returned has the weights of the best epoch.
    `X_es` is a 10% `group_sample` of the training part, **never the validation fold**, otherwise the validation F1
    would be optimistic compared to the other models.
-5. **Output.** `history` has the training loss and the early-stopping loss per epoch and `best_epoch`: it is the
+7. **One GPU synchronization per epoch.** The batch losses are summed on the GPU and read once per epoch, instead of
+   once per batch: identical results, faster.
+8. **Output.** `history` has the training loss and the early-stopping loss per epoch and `best_epoch`: it is the
    input of `plot_training_curve` (`src/evaluation.py`).
 
 ### Inference and persistence
 
-- `predict_proba(model, X)` → P(class 1) (softmax of the 2 logits, column 1), the `y_score` for AUC-ROC / PR-AUC.
-- `predict(model, X, threshold=0.5)` → 0/1 labels; with 0.5 it equals the argmax of the logits, i.e. what ART's
-  `PyTorchClassifier.predict()` does. Both run in batches with `torch.no_grad()`.
-- `save_mlp(model, scaler, prefix)` writes `<prefix>.pt` (weights), `<prefix>.json` (architecture) and
-  `<prefix>_scaler.joblib` (the scaler the model was trained with); `load_mlp(prefix)` rebuilds the same `MLP`,
-  loads the weights and returns `(model, scaler)` (checked: identical predictions after a round-trip).
+- `predict_proba(model, X)` → P(class 1) = sigmoid of the logit, the `y_score` for AUC-ROC / PR-AUC.
+- `predict(model, X, threshold=0.5)` → 0/1 labels; with 0.5 it is "logit ≥ 0", the same as the argmax of the two
+  columns of `TwoLogits`, i.e. what ART's `PyTorchClassifier.predict()` does. Both run in batches with
+  `torch.no_grad()`.
+- `save_mlp(model, scaler, prefix)` writes `<prefix>.pt` (weights), `<prefix>.json` (`n_features`, `hidden`,
+  `activation`, `"output": "1 logit"`) and `<prefix>_scaler.joblib`; `load_mlp(prefix)` rebuilds the same `MLP`,
+  loads the weights and returns `(model, scaler)`. A file of the old 2-logit version is refused with an error.
+- `TwoLogits(model)`: the wrapper for ART described in "Decisions the group should know".
+
+Checked on synthetic data: every activation and optimizer trains, early stopping, reproducibility with the seed,
+save/load round-trip with identical predictions, `softmax(TwoLogits)` equal to the sigmoid, FGSM and PGD through ART.
 
 ## Validation protocol (`02a_mlp.ipynb` 2.2)
 
@@ -145,263 +155,322 @@ input (64 features in [0, 1]) → Linear(64, h1) → ReLU → Linear(h1, h2) →
   on the remaining 90%, the validation fold is only transformed and predicted. Metric: F1 of class 1. The std is the
   population std over the 5 folds (`ddof=0`), like `GridSearchCV`. The split and the scaling of each fold do not
   depend on the app or on the configuration, so they are computed once per fold and kept in memory (`get_fold_data`).
-- **Grid on YOUTUBE**: `hidden ∈ {(64, 32), (128, 64)}` × `lr ∈ {1e-3, 1e-4}` × `class_weight ∈ {None, balanced}`
-  (8 configs), then a **validation curve** on `lr ∈ {1e-4, 3e-4, 1e-3, 3e-3}` around the best one. Fixed: `batch_size=512`, `max_epochs=100`, `patience=5` (epochs chosen by early stopping).
-- **Optimizer and batch size are fixed, not searched.** Adam adapts the step of every weight, so it needs less
-  tuning than plain SGD, and its learning rate is searched. Batch size and learning rate act together (bigger batch,
-  fewer updates per epoch, usually a larger lr), so the batch is fixed at a standard 512 (~570 updates per epoch)
-  and only the lr is tuned. A bigger batch would also be faster, see "Where the CV time goes".
-- **All 10 apps**: `hidden` of the YOUTUBE best; `lr ∈ {1e-3, 3e-3}` (the best of the grid and the best of the
-  curve) × `class_weight ∈ {None, balanced}`, 4 configs per app, the best one kept. For YOUTUBE this adds the one
-  combination the grid and the curve had not covered (`3e-3`, unweighted). Full tuning per app would cost ~10× more
-  for models nobody attacks.
-- The final YOUTUBE model uses the configuration written in `mlp.csv` (the best cached row of the app).
-- Every CV result is appended to `results/section2/mlp_grid.csv` (one row per app × configuration, with train F1,
-  mean best epoch and times, see "Cache" below); the best per app goes to `results/section2/mlp.csv` via
-  `save_cv_result`, the format shared with the other classifiers.
+- **Staged search on YOUTUBE.** Lecture 12 lists the hyperparameters of a network: layers, neurons and activation
+  (model); learning rate, batch size, epochs and optimizer (gradient descent). A full grid over all of them would be
+  thousands of configurations, so each stage starts from the best configuration of the previous one:
+  - **A**, layers and neurons × activation, with `lr=1e-3`, batch 512, Adam, no class weights;
+  - **B**, learning rate × batch size, searched together because they act together (a bigger batch takes fewer,
+    more precise steps and usually wants a larger lr); the validation curve on the lr is the row of the best batch;
+  - **C**, class weights: the best of B with `balanced`;
+  - **D**, optimizer: SGD with momentum against Adam, with SGD's own learning rates.
+  The number of epochs is not searched: early stopping chooses it (Lecture 08, the epochs are a hyperparameter of the
+  algorithm). Learning rates are on a logarithmic scale.
+- **All 10 apps**: network, activation, batch size and optimizer from YOUTUBE; the two best learning rates of
+  YOUTUBE for that configuration × `class_weight ∈ {None, balanced}`, 4 configurations per app, the best one kept. A
+  full search per app would cost ~10× more for models nobody attacks.
+- **Random initialization.** The loss of a network with hidden layers is not convex (Lecture 12). The final YOUTUBE
+  configuration is cross-validated again with seeds 0 and 1, to measure how much the F1 depends on the initial
+  weights. These runs measure, they don't choose: the final model keeps `SEED = 42`.
+- The final YOUTUBE model uses the configuration written in `mlp.csv` (the best cached row of the app with
+  `SEED = 42`).
+- Every CV result is appended to `results/section2/mlp_grid.csv` (see "Cache" below); the best per app goes to
+  `results/section2/mlp.csv` via `save_cv_result`, the format shared with the other classifiers.
 
 ### Hyperparameters searched
 
-| Hyperparameter                 | Values tried                   | Searched on                                          |
-| ------------------------------ | ------------------------------ | ---------------------------------------------------- |
-| `hidden` (hidden layer sizes)  | (64, 32), (128, 64)            | YOUTUBE only; the other apps use (128, 64)           |
-| `lr` (Adam learning rate)      | 1e-4, 3e-4, 1e-3, 3e-3         | all 4 on YOUTUBE; 1e-3 and 3e-3 on the other 9 apps   |
-| `class_weight`                 | None, balanced                 | every app                                            |
+| Hyperparameter                  | Values tried                                         | Searched on                    |
+| ------------------------------- | ---------------------------------------------------- | ------------------------------ |
+| `hidden` (layers and neurons)   | (64,), (64, 32), (128, 64), (256, 128), (128, 64, 32) | YOUTUBE                        |
+| `activation`                    | relu, tanh                                           | YOUTUBE                        |
+| `lr` (learning rate)            | Adam: 3e-4, 1e-3, 3e-3, 1e-2; SGD: 1e-2, 1e-1        | YOUTUBE; the best 2 on all apps |
+| `batch_size`                    | 256, 512, 2048                                       | YOUTUBE                        |
+| `optimizer`                     | adam, sgd (momentum 0.9)                             | YOUTUBE                        |
+| `class_weight`                  | None, balanced                                       | every app                      |
 
-Fixed for every configuration: optimizer Adam, `batch_size=512`, `max_epochs=100`, `patience=5`, `SEED=42`.
+Fixed: `max_epochs=100`, `patience=5` (the epochs are chosen by early stopping). `seed=42`, plus 0 and 1 only to
+measure the effect of the initialization.
 
 ### Configurations run (5-fold CV each)
 
-| Where                                    | Configurations                                                        | Count  |
-| ---------------------------------------- | --------------------------------------------------------------------- | ------ |
-| YOUTUBE, grid                            | `hidden` {(64, 32), (128, 64)} × `lr` {1e-4, 1e-3} × `class_weight`   | 8      |
-| YOUTUBE, validation curve on `lr`        | (128, 64), balanced, `lr` 3e-4 and 3e-3 (1e-4 and 1e-3 from the grid) | 2      |
-| YOUTUBE, search of the 10 apps           | (128, 64), `lr` 3e-3, unweighted                                      | 1      |
-| each of the other 9 apps                 | (128, 64) × `lr` {1e-3, 3e-3} × `class_weight`                         | 4 × 9  |
-| **Total** (rows of `mlp_grid.csv`)       |                                                                       | **47** |
-
-YOUTUBE has 11 configurations: all 8 combinations of the grid plus 3 more with (128, 64). The grid heatmap in the
-notebook shows the 8 grid configurations only (hidden × lr, best `class_weight` per cell); the other learning
-rates are on the validation curve. The scores of the YOUTUBE configurations are in the table under "Results";
-the scores of all 47 are in `mlp_grid.csv`.
+| Where                              | Configurations                                                 | Count     |
+| ---------------------------------- | -------------------------------------------------------------- | --------- |
+| YOUTUBE, stage A                   | 5 networks × 2 activations                                     | 10        |
+| YOUTUBE, stage B                   | 4 learning rates × 3 batch sizes, one of them from stage A     | 11        |
+| YOUTUBE, stage C                   | `balanced` on the best of B                                    | 1         |
+| YOUTUBE, stage D                   | SGD with 2 learning rates                                      | 2         |
+| YOUTUBE, search of the 10 apps     | the combination of the 2 best lr × class weights not yet run   | 1         |
+| each of the other 9 apps           | 2 learning rates × 2 class weights                             | 4 × 9     |
+| YOUTUBE, seeds 0 and 1             | the final configuration                                        | 2         |
+| **Total** (rows of `mlp_grid.csv`) |                                                                | **63**    |
 
 ## Results
 
-### Before tuning (v0, `02a_mlp.ipynb` 2.1)
+Run of 2026-12-11, 36 features, from an empty cache. All numbers are the CV F1 of class 1 (mean ± std over the 5
+folds) unless written otherwise. Plots in `results/plots/` (not in git; they are also in the notebook outputs).
 
-`hidden=(64, 32)`, `lr=1e-3`, `class_weight="balanced"`: F1 0.79 on the early-stopping set after 25 epochs.
-It was the early delivery for Sections 3–4; the files in `results/models/` are now the final model below.
+### Stage A: network and activation (`mlp_youtube_heatmap_architecture.png`)
 
-### Search on YOUTUBE: grid, lr curve, class weights (validation F1, mean ± std over 5 folds)
+`lr=1e-3`, batch 512, Adam, no class weights.
 
-| hidden    | lr   | class_weight | val F1            | train F1 | epochs | s/fold |
-| --------- | ---- | ------------ | ----------------- | -------- | ------ | ------ |
-| (128, 64) | 3e-3 | None         | **0.818 ± 0.007** | 0.826    | 44     | 27     |
-| (128, 64) | 3e-3 | balanced     | 0.817 ± 0.007     | 0.822    | 32     | 15     |
-| (128, 64) | 1e-3 | balanced     | 0.811 ± 0.004     | 0.815    | 33     | 16     |
-| (128, 64) | 1e-3 | None         | 0.810 ± 0.011     | 0.817    | 49     | 22     |
-| (128, 64) | 3e-4 | balanced     | 0.799 ± 0.003     | 0.802    | 54     | 23     |
-| (64, 32)  | 1e-3 | balanced     | 0.799 ± 0.006     | 0.801    | 40     | 19     |
-| (64, 32)  | 1e-3 | None         | 0.791 ± 0.005     | 0.795    | 43     | 20     |
-| (128, 64) | 1e-4 | None/bal.    | 0.790 ± 0.003–4   | 0.793–4  | 76–87  | 33–36  |
-| (64, 32)  | 1e-4 | balanced     | 0.783 ± 0.003     | 0.785    | 98     | 40     |
-| (64, 32)  | 1e-4 | None         | 0.773 ± 0.005     | 0.776    | 93     | 40     |
+| `hidden`       | relu   | tanh       |
+| -------------- | ------ | ---------- |
+| (64,)          | 0.773  | 0.752      |
+| (64, 32)       | 0.787  | 0.799      |
+| (128, 64)      | 0.800  | 0.811      |
+| (256, 128)     | 0.812  | 0.822      |
+| (128, 64, 32)  | 0.811  | **0.823**  |
 
-s/fold is the training time only; the `3e-3` unweighted row was measured in a later session with a busier GPU.
-Plots: `results/plots/mlp_youtube_grid_heatmap.png` (the 8 grid configurations: hidden × lr, best `class_weight`),
-`mlp_youtube_validation_curve_lr.png`, `mlp_youtube_training_curve_final.png`.
+- Depth and width help, from 0.773 to 0.823; `tanh` is ~0.01 better than `relu` on every network except (64,), but
+  needs more epochs (65 against 48 for (128, 64, 32)).
+- (128, 64, 32) and (256, 128) with `tanh` are a tie (difference 0.001, std over the folds 0.004–0.006). The smaller
+  one (15k parameters against 42k) also has the higher F1 and is kept.
+- Training F1 is within 0.01 of validation F1 for every network: no overfitting, and more capacity than ~15k
+  parameters does not pay. The gap to the trees is not a matter of capacity.
 
-- **Learning rate matters most.** `1e-4` is too small: (64, 32) runs to the 100-epoch cap, (128, 64) stops after
-  76–87 epochs, and both give the worst F1 at twice the cost. The validation curve is monotone up to `3e-3`, the largest
-  value tried; the gain from `1e-3` to `3e-3` is within one std, so we did not go further. At `1e-4` training and
-  validation F1 are both low and close: underfitting from a training that is too slow to converge, not from a model
-  that is too small.
-- **Bigger network helps a little** (+0.007 to +0.019 F1 from (64, 32) to (128, 64) at the same learning rate and class weight). We stopped there: the model is attacked
-  in Sections 3–4 and smaller is simpler to reason about.
-- **`balanced` makes no difference on YOUTUBE with the chosen network**: 0.818 unweighted vs 0.817 balanced at
-  `3e-3`, 0.810 vs 0.811 at `1e-3`, all well inside one std. It helped only the small network (+0.01 for (64, 32)).
-  The highest validation F1 is the unweighted row, so that is the final configuration (see "Decisions the group should know").
-- **No overfitting:** training F1 is within 0.01 of validation F1 in every configuration, so early stopping on a
-  held-out 10% does its job and more regularization (dropout, weight decay) was not needed.
+### Stage B: learning rate × batch size (`mlp_youtube_heatmap_lr_batch.png`, `mlp_youtube_validation_curve_lr.png`)
 
-### The other 9 apps (`results/section2/mlp.csv`)
+(128, 64, 32), `tanh`, Adam, no class weights.
 
-`hidden=(128, 64)` for all; `lr` and `class_weight` are the best of the 4 cached rows per app. The two learning
-rates give the same F1 within 0.035, with no consistent winner (6 of the other apps prefer `1e-3`, 3 prefer
-`3e-3`): on the other apps the lr is not a decisive hyperparameter. Plot: `results/plots/mlp_validation_f1_per_app.png`. The
-last column of the table is also in the notebook (table "Effect of the class weights" in 2.2, read from the cache).
+| `lr` \ batch | 256        | 512    | 2048       |
+| ------------ | ---------- | ------ | ---------- |
+| 3e-4         | 0.806      | 0.790  | 0.744      |
+| 1e-3         | **0.825**  | 0.823  | 0.804      |
+| 3e-3         | 0.824      | 0.822  | **0.825**  |
+| 1e-2         | 0.775      | 0.792  | 0.815      |
 
-| app            | class 1 share | lr   | class_weight | val F1        | with `balanced` (same lr) |
-| -------------- | ------------- | ---- | ------------ | ------------- | ------------------------- |
-| YOUTUBE        | 33.8%         | 3e-3 | None         | 0.818 ± 0.007 | 0.817                     |
-| FACEBOOK       | 5.7%          | 1e-3 | None         | 0.868 ± 0.008 | 0.635                     |
-| DROPBOX        | 5.0%          | 3e-3 | None         | 0.845 ± 0.019 | 0.634                     |
-| AMAZON         | 17.2%         | 3e-3 | None         | 0.812 ± 0.008 | 0.776                     |
-| WINDOWS_UPDATE | 6.8%          | 1e-3 | None         | 0.804 ± 0.014 | 0.674                     |
-| CLOUDFLARE     | 2.9%          | 1e-3 | None         | 0.617 ± 0.035 | 0.428                     |
-| GMAIL          | 8.0%          | 1e-3 | None         | 0.590 ± 0.008 | 0.459                     |
-| MICROSOFT      | 10.8%         | 3e-3 | None         | 0.585 ± 0.007 | 0.517                     |
-| SKYPE          | 6.1%          | 1e-3 | None         | 0.524 ± 0.007 | 0.372                     |
-| TWITTER        | 3.6%          | 1e-3 | None         | 0.265 ± 0.030 | 0.200                     |
+- Diagonal pattern: a larger batch takes fewer steps per epoch and wants a larger learning rate.
+- `lr=1e-3` with batch 256 and `lr=3e-3` with batch 2048 are a tie (0.82493 and 0.82490). The first is kept by the
+  "highest F1" rule; the second trains 6× faster (9 s against 56 s per fold) and would be an equivalent choice.
+- Validation curve (batch 256): underfitting at both ends, with training and validation F1 close. `3e-4` is too slow
+  (it reaches the 100-epoch limit), `1e-2` takes too large steps and early stopping ends it after ~13 epochs. The
+  optimization fails at the ends, not the generalization.
 
-- **`balanced` never improves F1**: it is a tie on YOUTUBE and it hurts on every other app, sometimes a lot
-  (FACEBOOK 0.87 → 0.64). With few positives the balanced weights push the model to predict the app much more often: recall goes up but precision collapses, and F1
-  (the harmonic mean) drops. With F1 as the metric and a 0.5 threshold, unweighted training is the better default
-  for rare classes; on YOUTUBE, where the two classes have comparable size, the weights are mild (1.48 and 0.76): they move the precision/recall trade-off but not the F1.
-- **Difficulty follows Section 1.** The apps with generic, encrypted, short flows (TWITTER, SKYPE, MICROSOFT, GMAIL)
-  are hard for every model; the ones with a distinctive traffic profile (FACEBOOK, DROPBOX, YOUTUBE, AMAZON,
-  WINDOWS_UPDATE) reach F1 ≥ 0.80.
+### Stages C and D: class weights and optimizer
 
-### Final model for YOUTUBE (`02a_mlp.ipynb` 2.3) and test set
+| Configuration (on the best of B)       | CV F1             |
+| -------------------------------------- | ----------------- |
+| Adam, `lr=1e-3`, no class weights      | 0.8249 ± 0.0050   |
+| Adam, `lr=1e-3`, `balanced`            | **0.8295 ± 0.0063** |
+| SGD momentum, `lr=1e-1`, `balanced`    | 0.8134 ± 0.0054   |
+| SGD momentum, `lr=1e-2`, `balanced`    | 0.8080 ± 0.0055   |
 
-`hidden=(128, 64)`, `lr=3e-3`, `class_weight=None`, `batch_size=512`, trained on the whole training set minus
-a 10% `group_sample` for early stopping (363,491 + 40,388 flows): stopped after 44 epochs, best epoch 39, 20–30 s on GPU.
-Saved as `results/models/mlp_youtube.{pt,json}`, `mlp_youtube_scaler.joblib` and `mlp_youtube_params.json` (the
-hyperparameters, the best epoch and the CV score: 0.818 ± 0.007). Training curve:
-`results/plots/mlp_youtube_training_curve_final.png`.
+`balanced` gives +0.005 on YOUTUBE, within the std over the folds and over the seeds (below): a tie, kept because it
+has the highest F1. SGD with momentum stays 0.016–0.022 below Adam.
 
-**Test set (informational only).** The rules use the test set once, on the classifier with the best _validation_ F1
-among the three (chosen by role C with `compare_models`); these numbers do not enter any decision.
+**Best on YOUTUBE:** (128, 64, 32), `tanh`, `lr=1e-3`, batch 256, Adam, `class_weight="balanced"`, CV F1
+**0.830 ± 0.006** (the previous run with 64 features: 0.818 ± 0.007).
 
-| metric    | test  |
-| --------- | ----- |
-| F1        | 0.815 |
-| precision | 0.837 |
-| recall    | 0.795 |
-| accuracy  | 0.878 |
-| AUC-ROC   | 0.954 |
-| PR-AUC    | 0.919 |
+### The 10 apps (`mlp.csv`, `mlp_validation_f1_per_app.png`)
 
-Test F1 (0.815) is within one std of the CV estimate (0.818 ± 0.007), so the validation protocol was honest. The
-detector makes the two kinds of error in similar numbers: it finds 80% of the YOUTUBE flows and 1 in 6 alarms is a false positive
-(TN 61,523, FP 5,292, FN 7,001, TP 27,154). The previous `balanced` version of the final model, with the same
-validation F1, had precision 0.753 and recall 0.914 (test F1 0.826): the class weights shift the decision towards
-class 1, they do not make the model better. Confusion matrix: `results/plots/mlp_youtube_confusion_test.png`.
+Network, activation, batch and optimizer from YOUTUBE; `lr ∈ {1e-3, 3e-3}` × class weights per app. Comparison with
+the other classifiers of Section 2 (CV F1 from `decision_tree.csv` and `random_forest.csv`, same features and folds).
+
+| App            | class 1 | best `lr` | best `class_weight` | MLP               | `balanced` − None | Decision tree | Random forest |
+| -------------- | ------- | --------- | ------------------- | ----------------- | ----------------- | ------------- | ------------- |
+| YOUTUBE        | 33.8%   | 1e-3      | balanced            | 0.830 ± 0.006     | +0.005            | 0.871         | 0.887         |
+| AMAZON         | 17.2%   | 1e-3      | None                | 0.812 ± 0.008     | −0.038            | 0.855         | 0.867         |
+| MICROSOFT      | 10.8%   | 1e-3      | None                | 0.630 ± 0.011     | −0.091            | 0.747         | 0.733         |
+| GMAIL          | 8.0%    | 3e-3      | None                | 0.585 ± 0.012     | −0.124            | 0.677         | 0.673         |
+| WINDOWS_UPDATE | 6.8%    | 1e-3      | None                | 0.833 ± 0.018     | −0.136            | 0.901         | 0.899         |
+| SKYPE          | 6.1%    | 1e-3      | None                | 0.525 ± 0.028     | −0.143            | 0.678         | 0.658         |
+| FACEBOOK       | 5.7%    | 1e-3      | None                | 0.871 ± 0.005     | −0.237            | 0.920         | 0.919         |
+| DROPBOX        | 5.0%    | 1e-3      | None                | 0.846 ± 0.004     | −0.199            | 0.880         | 0.888         |
+| TWITTER        | 3.6%    | 3e-3      | None                | 0.283 ± 0.024     | −0.103            | 0.534         | 0.426         |
+| CLOUDFLARE     | 2.9%    | 1e-3      | None                | 0.678 ± 0.014     | −0.227            | 0.765         | 0.757         |
+
+- `lr=1e-3` is the best for 8 apps; `3e-3` wins on GMAIL and TWITTER by less than 0.01.
+- `balanced` helps only YOUTUBE, the most frequent app. On the rarer apps `pos_weight` is large (≈ 19 at 5% of
+  positives): the network pushes many negatives above the 0.5 threshold, recall goes up, precision falls more, and F1
+  drops by 0.04–0.24.
+- The MLP is below the decision tree and the random forest on every app: by 0.03–0.07 on the easiest apps (FACEBOOK,
+  DROPBOX, WINDOWS_UPDATE, YOUTUBE, AMAZON), by 0.09–0.15 on MICROSOFT, GMAIL, SKYPE and CLOUDFLARE, by 0.25 on
+  TWITTER. The order of difficulty of the apps is about the same for the three models.
+
+### Random initialization
+
+The final YOUTUBE configuration with three seeds:
+
+| Seed | CV F1             | Best epoch (mean) |
+| ---- | ----------------- | ----------------- |
+| 42   | 0.8295 ± 0.0063   | 55                |
+| 0    | 0.8324 ± 0.0051   | 54                |
+| 1    | 0.8209 ± 0.0048   | 47                |
+
+Over the seeds: 0.8276 ± 0.0049, as large as the std over the folds. Differences below ~0.01 between configurations
+(the best networks of stage A, the tie of stage B, `balanced` on YOUTUBE) are within this noise.
+
+### Final model and test set (informational)
+
+Trained on the 90% `group_sample` of the whole training set with the hyperparameters above: stopped at epoch 50, best
+epoch 45 (`mlp_youtube_training_curve_final.png`: the early-stopping loss follows the training loss and flattens after
+~40 epochs). Saved in `results/models/mlp_youtube.*`.
+
+| Metric     | Test set |
+| ---------- | -------- |
+| accuracy   | 0.877    |
+| precision  | 0.769    |
+| recall     | 0.911    |
+| F1         | 0.834    |
+| AUC-ROC    | 0.958    |
+| PR-AUC     | 0.923    |
+
+Test F1 is in line with the CV F1 (0.830). Recall is much higher than precision: the effect of `balanced`, which
+moves the errors towards false positives. The previous model (64 features) had test F1 0.815.
+
+### Previous run (64 features, 2 logits, 2026-11-16) — superseded
+
+Kept only as history; none of these numbers is valid for the current features. Grid on YOUTUBE: `hidden` {(64, 32),
+(128, 64)} × `lr` {1e-4, 3e-4, 1e-3, 3e-3} × `class_weight`, then the 10 apps (47 configurations). Best on YOUTUBE:
+(128, 64), `lr=3e-3`, unweighted, CV F1 0.818 ± 0.007, test F1 0.815. What it taught and what the new search uses:
+the learning rate mattered most (`1e-4` underfitted: too slow to converge, so it is no longer tried); the larger
+network helped a little; `balanced` never improved F1 (a tie on YOUTUBE, much worse on the rare apps); training F1 was
+within 0.01 of validation F1, so no regularization was needed.
 
 ## Using and retraining the model
 
 ### Load and predict (Sections 3–4)
 
 ```python
-from src.models import load_mlp, predict, predict_proba, train_mlp
+from src.models import TwoLogits, load_mlp, predict, predict_proba
 
 model, scaler = load_mlp("results/models/mlp_youtube")   # model in eval mode, on GPU if available
-X_test_scaled = scaler.transform(X_test)                  # same log1p + Min-Max as in training
+X_test_scaled = scaler.transform(X_test)                  # same log1p + Min-Max as in training, 36 features
 y_pred = predict(model, X_test_scaled)                    # 0/1
 y_score = predict_proba(model, X_test_scaled)             # P(class 1)
 ```
 
-For ART (Section 3) wrap the same model:
+For ART (Section 3) wrap the model with `TwoLogits`:
 
 ```python
+import torch
 from art.estimators.classification import PyTorchClassifier
-clf = PyTorchClassifier(model=model, loss=torch.nn.CrossEntropyLoss(), input_shape=(64,), nb_classes=2,
-                        clip_values=(0.0, 1.0), device_type="gpu" if torch.cuda.is_available() else "cpu")
+
+clf = PyTorchClassifier(model=TwoLogits(model), loss=torch.nn.CrossEntropyLoss(), input_shape=(X_test.shape[1],),
+                        nb_classes=2, clip_values=(0.0, 1.0),
+                        device_type="gpu" if torch.cuda.is_available() else "cpu")
 ```
+
+`mlp_youtube_params.json` also lists the features in the order the model expects them.
 
 ### Retrain from Python (adversarial training, poisoned training set of Section 4)
 
 ```python
 import json
-params = json.load(open("results/models/mlp_youtube_params.json"))   # hidden, lr, class_weight, batch_size, ...
+params = json.load(open("results/models/mlp_youtube_params.json"))
+hyper = {k: params[k] for k in ["activation", "lr", "batch_size", "optimizer", "class_weight", "seed",
+                                "max_epochs", "patience"]}
 (X_tr, yapp_tr, _), (X_es, yapp_es, _) = group_sample(X_train, y_train, groups_train, fraction=0.1)
 scaler = LogMinMaxScaler().fit(X_tr)
 model, history = train_mlp(scaler.transform(X_tr), make_ovr_target(yapp_tr, APP).to_numpy(),
                            scaler.transform(X_es), make_ovr_target(yapp_es, APP).to_numpy(),
-                           hidden=tuple(params["hidden"]), lr=params["lr"], class_weight=params["class_weight"],
-                           batch_size=params["batch_size"], max_epochs=params["max_epochs"], patience=params["patience"])
+                           hidden=tuple(params["hidden"]), **hyper)
 ```
 
 To train on a modified training set (poisoned flows, adversarial examples), pass that set as `X_tr` / `y_tr`
-(`X_es` stays a clean `group_sample`). One training on the full training set takes 20–30 s on GPU, a few minutes on
-CPU. No cross-validation is needed for this.
+(`X_es` stays a clean `group_sample`). One training on the full training set takes about a minute on GPU. No
+cross-validation is needed for this.
 
 ### Rerun the notebook
 
-`notebooks/02a_mlp.ipynb` from the top, kernel: the project `.venv`. With the cache in place it takes ~6 minutes:
-loading the data (~1 min), 2.1 and 2.3 each take a `group_sample` of the whole training set (~1.5–2 min each) and
-train one model (20–30 s), 2.2 only reads the cache. 2.3 overwrites
-`results/models/mlp_youtube.*`. The seed is fixed, so the result is the same up to GPU floating-point noise.
-To do another app change `APP` in 2.0 (files take the app name, `mlp_<app>`; its grid costs ~1.5 min per
-configuration, plus ~7 min for the fold data). Do not save the notebook from VS Code over a version executed from the terminal.
+`notebooks/02a_mlp.ipynb` from the top, kernel: the project `.venv`. With the cache in place it takes a few minutes:
+loading the data, 2.1 and 2.3 each take a `group_sample` of the whole training set and train one model, 2.2 only
+reads the cache. 2.3 overwrites `results/models/mlp_youtube.*`. The seed is fixed, so the result is the same up to
+GPU floating-point noise. To do another app change `APP` in 2.0 (files take the app name, `mlp_<app>`). Do not save
+the notebook from VS Code over a version executed from the terminal.
 
 ### Cache and when the CV must be redone
 
-`run_config(app, params, folds)` looks in `results/section2/mlp_grid.csv` for a row with the same `app` and the
-same `params` (JSON string); if found it returns it **without training**, otherwise it runs the 5-fold CV (~1.5–2 min)
-and appends the row. The file is committed, so the group gets the results with a `git pull` and nobody needs a GPU.
+`run_config(app, params, folds)` looks in `results/section2/mlp_grid.csv` for a row with the same `app`, the same
+`params` (JSON string) and the same **feature fingerprint** (a hash of the list of the features); if found it returns
+it **without training**, otherwise it runs the 5-fold CV and appends the row. Thanks to the fingerprint, if the
+feature set changes again the old rows are simply ignored and the search is redone. The file is committed, so the
+group gets the results with a `git pull` and nobody needs a GPU.
 
-- **To force a retraining**, delete the corresponding row(s) from `mlp_grid.csv` (or the whole file to redo
-  everything: 47 rows, an estimated 1 h 15–1 h 30 on GPU now that the fold data is computed once; the two original
-  runs took ~2 h 50 in total).
-- The CV **must** be redone when the old numbers are no longer comparable: a change in the preprocessing or the
-  feature set (`load_train_test`, `LogMinMaxScaler`, `REDUNDANT_FEATURES`), in the folds or `SEED`, or in the
-  training procedure itself (loss, batch size, patience, 1-logit form).
+- **To force a retraining**, delete the corresponding row(s) from `mlp_grid.csv`, or the whole file.
+- The CV **must** be redone when the old numbers are no longer comparable: a change in the preprocessing (handled
+  automatically for the feature list, not for `LogMinMaxScaler`), in the folds or `SEED`, or in the training
+  procedure itself (loss, output form, patience).
 - It must **not** be redone to retrain the final model, to use it with ART, or to change plots and text.
 
-### Where the CV time goes, and how to make it faster
+## Training time
 
-Measured on one fold (final configuration, RTX 5070):
+### Measured time of the full run
 
-| step                                                                    | time    |
-| ----------------------------------------------------------------------- | ------- |
-| `group_sample` of the training part (a 10-split `StratifiedGroupKFold`) | ~85 s   |
-| fitting and applying `LogMinMaxScaler`                                  | ~2 s    |
-| `train_mlp` (30–45 epochs)                                              | 15–25 s |
-| predictions and F1                                                      | < 1 s   |
+Run of 2026-12-11 from an empty cache, 63 configurations of 5-fold CV, RTX 5070: **about 3 h 25 min**. With the
+cache in place the same notebook takes a few minutes (only v0 and the final model are trained).
 
-So the slow step was the early-stopping split, not the training, and it was repeated for every configuration
-although it is the same for all of them (same fold, same seed): most of the ~2 h 50 of the first two runs went there.
-**Done:** `get_fold_data` computes split and scaling once per fold and keeps the arrays in memory (~0.5 GB). The
-computation is the same, so the cached rows stay valid. A new configuration now costs only its 5 trainings
-(~1.5–2 min); the first one of a session also pays ~7 min for the 5 splits.
+| Part                                   | Configurations | Time      |
+| -------------------------------------- | -------------- | --------- |
+| Stage A (with the fold data, ~5 min)   | 10             | 30 min    |
+| Stage B                                | 11             | 28 min    |
+| Stages C and D                         | 3              | ~13 min   |
+| The 10 apps                            | 37             | 123 min   |
+| Seeds 0 and 1                          | 2              | ~10 min   |
+| v0, final model, test                  | —              | ~2 min    |
+| **Total**                              | **63**         | **~3 h 25 min** |
 
-What is left is the training itself. The network is tiny, so each mini-batch of 512 rows keeps the GPU busy for
-microseconds and the time goes into the fixed per-step overhead (~570 optimizer steps per epoch): the GPU sits at
-~15% utilization, and a bigger GPU would not help, fewer steps would. Options, **not done**:
+The estimate written before the run (1.5–2 h) assumed batch 512; the search chose batch 256, about twice as slow,
+and the 10 apps (more than half of the time) all use it.
 
-1. **`batch_size` 2048–4096** (one parameter in `FIXED`): 4–8× fewer steps per epoch, expected 4–6× faster.
-   _Con:_ it changes the training (fewer updates per epoch), so it needs a larger `lr` (3e-3 or 1e-2), the F1 must
-   be re-checked, and **the old cache is no longer comparable**: the grid has to be redone. It is a new experiment,
-   not a free speed-up.
-2. **One synchronization per epoch** in `train_mlp`: accumulate the batch losses as a GPU tensor and call `.item()`
-   once per epoch. Identical results, ~20–30% faster, two lines.
-3. **Drop `lr=1e-4`** from any new grid: worst F1 and slowest. No cost; the old rows document that it was tried.
-4. Several trainings in parallel on the same GPU, or a lower `patience` / `max_epochs`: more code or a less fair
-   comparison for a small gain. Discarded.
+### Where the time goes
 
-**Recommendation: nothing more now.** The cache is complete and the final model is saved; the CV is only redone when
-something upstream changes (see the previous section). If that happens, apply 2 and 3; consider 1 only if the grid has
-to grow, after a single-training check on YOUTUBE that `batch_size=4096` keeps the F1 within 0.005 of 512.
+- **Fold data.** `get_fold_data` computes the split (`group_sample` of the training part) and the scaling once per
+  fold, so the first configuration of a session pays ~5 min for the 5 folds and every configuration after it costs
+  only its 5 trainings.
+- **Trainings.** The data are already on the GPU (no `DataLoader`, one GPU synchronization per epoch), but the network
+  is tiny: each optimizer step keeps the GPU busy for microseconds, and the time goes into launching the operations
+  of each step (the GPU is at ~15%). So **the time is proportional to the number of optimizer steps** = epochs ×
+  (training rows / batch size), almost independent of the size of the network.
+
+Measured on YOUTUBE, (128, 64, 32) `tanh`, one fold (from `mlp_grid.csv`):
+
+| Batch | Time per epoch | Best `lr` for this batch | Epochs (mean) | Time per fold | CV F1  |
+| ----- | -------------- | ------------------------ | ------------- | ------------- | ------ |
+| 256   | ~1.0 s         | 1e-3                     | 52 + 5        | 56 s          | 0.8249 |
+| 512   | ~0.47 s        | 1e-3                     | 65 + 5        | 32 s          | 0.8230 |
+| 2048  | ~0.13 s        | 3e-3                     | 68 + 5        | 9 s           | 0.8249 |
+
+("+ 5": the epochs of patience after the best one.) A larger batch needs a few more epochs, but each epoch is much
+cheaper.
+
+### How to make it faster, and what it costs
+
+Measured savings come from the times in `mlp_grid.csv`; the others are estimates, marked as such.
+
+| Option | Time saved | What it costs |
+| ------ | ---------- | ------------- |
+| **Batch 2048 with `lr=3e-3`** after stage B (tie-break: among the configurations within ~0.001 of the best, take the fastest) | ~6× faster per training: the 10 apps from ~123 to ~20 min (estimate), the final model from ~60 to ~10 s; whole run ~1 h 25 min (estimate) | On YOUTUBE the same F1 (0.82490 vs 0.82493, without class weights). Not measured with `balanced` nor on the other apps: the results change, presumably within the noise of the seeds (±0.005). Everything after stage B must be rerun. |
+| **Only `lr=1e-3` on the 9 other apps** | −48 min (measured) | 1e-3 wins on 8 apps; GMAIL and TWITTER lose < 0.01 (0.585 → 0.577, 0.283 → 0.274). |
+| **No `balanced` on the 9 other apps** | −58 min (measured) | It lost on all of them by 0.04–0.24, but the table of the class weights per app (a result worth reporting) would no longer exist. |
+| Both of the above | −82 min (measured): the 10 apps from 123 to ~40 min | Both costs. |
+| No stage D (SGD) | −8 min | No check that Adam is the right optimizer (Lecture 12 lists it as a hyperparameter). |
+| No seeds 0 and 1 | −10 min | No measure of the noise of the initialization, which is what tells that differences < 0.01 are not real. |
+| Fused Adam (`fused=True`), CUDA graphs / `torch.compile`, or the 5 folds trained in parallel on the GPU | Not measured: from ~10–30% (fused Adam) up to a few × (the others), since the GPU is mostly idle | More complex code, numerically slightly different results, so the cached rows of the old code should not be mixed with new ones. |
+| Not recommended: 3 folds instead of 5, lower `patience` | 3 folds ≈ −40%; patience 3 ≈ −4% | 3 folds break the shared protocol of `SECTION2_RULES.md` (no longer comparable with the tree and the random forest); a lower patience stops on noise for a 4% gain. |
+
+**If the search has to be redone** (new features, another app): the best value for money is batch 2048 with
+`lr=3e-3` after stage B and a single learning rate on the 9 other apps; the class weights per app are worth keeping,
+since they are one of the results. The current results stay as they are: the search is done and
+cached, and nothing has to be retrained to use the model.
 
 ## Changelog
 
 - 2026-11-15 — `MLP` class in `src/models.py`; this file.
-- 2026-11-15 — `train_mlp`, `predict`, `predict_proba`, `save_mlp`, `load_mlp`; smoke test on synthetic data
-  (GPU, early stopping, save/load round-trip, reproducibility with the seed).
-- 2026-11-15 — `notebooks/02a_mlp.ipynb` 2.0–2.1: data, first YOUTUBE detector (v0) saved in `results/models/`,
-  training curve in `results/plots/mlp_youtube_training_curve_v0.png`.
-- 2026-11-16 — `02a_mlp.ipynb` 2.2–2.3: `cv_mlp` + cached `run_config` (`results/section2/mlp_grid.csv`), grid and
-  lr curve on YOUTUBE, `class_weight` per app, `results/section2/mlp.csv` for the 10 apps, final YOUTUBE model with
-  the best hyperparameters, informational test metrics. First run: ~104 min of CV on GPU.
-- 2026-11-16 — fix: the final model takes the learning rate from the validation curve (`best_lr` = 3e-3), not from the
-  heatmap only, so `mlp.csv`, `mlp_youtube_params.json` and the saved model agree. The other 9 apps were
-  also evaluated with `(hidden, lr) = ((128, 64), 3e-3)` (18 configurations, ~65 min); with the `1e-3` rows, 46 rows
-  in `mlp_grid.csv`, and `mlp.csv` keeps the best of the 4 per app.
-- 2026-11-16 — review fixes. (1) `get_fold_data`: the early-stopping split and the scaling are computed once per fold
-  instead of once per configuration (the split was most of the CV time). (2) The search is reproducible from an empty
-  cache: the heatmap and the "best of the grid" use only the 8 grid rows, and `lr ∈ {1e-3, 3e-3}` × `class_weight` is
-  run explicitly for all 10 apps. (3) That adds YOUTUBE `(128, 64)`, `3e-3`, unweighted: 0.818 ± 0.007, a tie with
-  `balanced` (0.817) and the new best row, so the final model is now unweighted (test F1 0.815, precision 0.837,
-  recall 0.795). (4) Corrected in this file: lr preference of the other apps (6 vs 3), the `1e-4` epochs, the claim
-  that `balanced` helps on YOUTUBE, the scaler comment in `save_mlp`. 47 rows in `mlp_grid.csv`.
-- 2026-11-16 — `02a_mlp.ipynb` 2.2: table of the validation F1 without / with `balanced` for the 10 apps at their
-  best learning rate (from the cache). Notebook rerun from the top with the cache: same `mlp.csv`, same final model
-  (best epoch 39, test F1 0.815).
-- 2026-11-16 — notes: "Open points" keeps only what waits for an answer (app, 2 logits + `CrossEntropyLoss`); the
-  class-weight tie, the scaler and the `.gitignore` exception moved to "Decisions the group should know".
-- 2026-11-17 — `02a_mlp.ipynb` 2.2 and these notes: why optimizer and batch size are fixed, and the
-  underfitting at small learning rates on the validation curve (Section 2 checklist). Text only, no rerun.
-- 2026-11-19 — notes: tables of the hyperparameters searched and of the 47 configurations run.
-- 2026-11-24 — notes: the group's app is no longer an open point (the professor said the choice is free);
-  lecture references checked against the lecture notes (universal approximation is not in the lectures).
+- 2026-11-15 — `train_mlp`, `predict`, `predict_proba`, `save_mlp`, `load_mlp`; smoke test on synthetic data.
+- 2026-11-15 — `notebooks/02a_mlp.ipynb` 2.0–2.1: data, first YOUTUBE detector (v0) saved in `results/models/`.
+- 2026-11-16 — `02a_mlp.ipynb` 2.2–2.3: cached cross-validation, grid and lr curve on YOUTUBE, class weights per app,
+  `mlp.csv` for the 10 apps, final YOUTUBE model, informational test metrics.
+- 2026-11-16 — review fixes: fold data computed once per fold, search reproducible from an empty cache, the final model
+  unweighted (a tie with `balanced`), table of the class weights per app.
+- 2026-11-17 — 2026-11-24 — notes and notebook text: optimizer and batch size, underfitting, tables of hyperparameters
+  and configurations, the app as a free choice, lecture references.
+- 2026-12-11 — new features (36, after the correlated features removed in the EDA) and Lecture 12. Model: one logit
+  with `BCEWithLogitsLoss` and `pos_weight` (the binary row of Lecture 12, as in `SECTION2_RULES.md`), activation and
+  optimizer as hyperparameters, `TwoLogits` for ART, one GPU synchronization per epoch, backpropagation documented.
+  Notebook: staged search on YOUTUBE (network × activation, lr × batch, class weights, optimizer), the 10 apps, three
+  seeds; feature fingerprint in the cache. Cache deleted, outputs cleared.
+- 2026-12-11 — notebook run from an empty cache (about 3 h 25 min): 63 configurations, `mlp.csv` for the 10 apps, final
+  YOUTUBE model (128, 64, 32) `tanh`, `lr=1e-3`, batch 256, Adam, `balanced`: CV F1 0.830 ± 0.006, test F1 0.834.
+  Results, comments and measured time written here and in the notebook.
+- 2026-12-11 — "Training time" section: measured time per part of the run, time per batch size, options to make
+  the search faster and what each one costs.
