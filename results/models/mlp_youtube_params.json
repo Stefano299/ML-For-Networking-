@@ -1,20 +1,20 @@
 {
  "hidden": [
-  128,
-  64,
-  32
+  1024,
+  512,
+  256
  ],
  "activation": "tanh",
- "lr": 0.001,
- "batch_size": 256,
+ "lr": 0.0003,
+ "batch_size": 512,
  "optimizer": "adam",
  "class_weight": "balanced",
  "seed": 42,
  "max_epochs": 100,
  "patience": 5,
  "best_epoch": 45,
- "cv_f1_mean": 0.8295033724440037,
- "cv_f1_std": 0.006250957004368,
+ "cv_f1_mean": 0.856967922344344,
+ "cv_f1_std": 0.004670739417008,
  "n_features": 36,
  "features": [
   "Fwd.Packet.Length.Max",

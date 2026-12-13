@@ -147,4 +147,5 @@ reported too, but only as information: the choice is already fixed (Lecture 7: c
 it into a validation set).
 
 **A** delivers early a first version of the MLP for the group's application (weights, architecture config and
-the `LogMinMaxScaler` fitted on the whole `X_train`, in `results/models/`): Sections 3 and 4 start from it.
+the `LogMinMaxScaler` fitted on the 90% of `X_train` used to train it, the other 10% being the early-stopping set,
+in `results/models/`): Sections 3 and 4 start from it.

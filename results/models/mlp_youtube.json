@@ -1,1 +1,1 @@
-{"n_features": 36, "hidden": [128, 64, 32], "activation": "tanh", "output": "1 logit"}
+{"n_features": 36, "hidden": [1024, 512, 256], "activation": "tanh", "output": "1 logit"}
