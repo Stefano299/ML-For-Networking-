@@ -28,6 +28,13 @@ All in `src/data.py` and `src/evaluation.py`:
 
 - **Data**: `load_train_test()` → same 80/20 split by `Flow.ID` (seed 42), 36 features, **not scaled**.
   It takes ~1 minute (it reads the 200 MB CSV), load it once at the top of the notebook.
+  Also in Sections 3-4, load the data only with `load_train_test()` (default `test_size` and `seed`), never with
+  your own split: the saved models were trained on this split, and any other split puts their training flows in
+  the test set.
+- **scikit-learn 1.7.2** (`requirements.txt`): the split, the CV folds and `group_sample` all use
+  `StratifiedGroupKFold`, which gives different splits in other versions (1.8 changes 80% of the test set).
+  `load_train_test()` raises an error if the split is not 403,758 / 101,091 rows: then run
+  `pip install scikit-learn==1.7.2`.
 - **Label**: `make_ovr_target(y_train, app)` → 0/1 for the app. All the 10 apps (`APPS`) are required.
 - **Normalization inside each fold**: `with_scaler(model)` puts `LogMinMaxScaler` (log1p + Min-Max, the same as
   Section 1) before the model. In this way min and max are computed only on the training part of each fold and

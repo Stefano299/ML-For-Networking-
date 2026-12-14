@@ -184,6 +184,10 @@ def load_train_test(test_size=0.2, seed=42):
     # y_train / y_test are the app names: use make_ovr_target(y_train, app) to get the 0/1 label.
     X, y, groups = load_model_ready()
     X_train, X_test, y_train, y_test, groups_train, groups_test = split_by_flow(X, y, groups, test_size, seed)
+    # The split depends on the scikit-learn version (1.8 gives a different one): check that it is the shared split
+    if test_size == 0.2 and seed == 42 and (len(X_train), len(X_test)) != (403758, 101091):
+        raise RuntimeError(f"train/test split with {len(X_train)} / {len(X_test)} rows instead of 403758 / 101091: "
+                           f"install scikit-learn==1.7.2 (see requirements.txt)")
     return X_train, X_test, y_train, y_test, groups_train
 
 
