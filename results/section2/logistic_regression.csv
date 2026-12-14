@@ -1,0 +1,11 @@
+model,app,cv_f1_mean,cv_f1_std,fit_time_s,predict_time_s,best_params,notes
+logistic_regression,YOUTUBE,0.6585344474720591,0.003945239895595,9.838666439056396,0.2948014736175537,"{""model__C"": 1.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+logistic_regression,AMAZON,0.7206327614516185,0.0059983192287987,3.9022063255310058,0.2404580116271972,"{""model__C"": 0.01, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+logistic_regression,GMAIL,0.3215428381440129,0.0047503314429908,10.045797061920164,0.241006851196289,"{""model__C"": 10.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+logistic_regression,WINDOWS_UPDATE,0.4548767279473372,0.0024689360088268,6.526636934280395,0.2222872734069824,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+logistic_regression,MICROSOFT,0.307408907459694,0.0014065176815883,9.44190526008606,0.1786158561706542,"{""model__C"": 100.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+logistic_regression,FACEBOOK,0.5680300867059331,0.0088166246901093,2.9275676250457763,0.1304215431213378,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+logistic_regression,DROPBOX,0.690467705531969,0.0066401780476223,2.6445237159729005,0.1316197872161865,"{""model__C"": 10.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+logistic_regression,SKYPE,0.2028354582602672,0.0045400254881234,4.017333269119263,0.1426827907562255,"{""model__C"": 0.1, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+logistic_regression,TWITTER,0.1138262674102406,0.0006131521580536,4.455317783355713,0.1320991516113281,"{""model__C"": 1.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+logistic_regression,CLOUDFLARE,0.2695433564474119,0.006084503371733005,2.415585660934448,0.12507085800170897,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds

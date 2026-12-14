@@ -1,0 +1,11 @@
+model,app,cv_f1_mean,cv_f1_std,fit_time_s,predict_time_s,best_params,notes
+svm_linear,YOUTUBE,0.6562608866402219,0.0041200456166987,4.64477505683899,0.0999439239501953,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,AMAZON,0.7193094264231897,0.0040733776899863,6.796592426300049,0.0759212017059326,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,GMAIL,0.3195419428980492,0.004461932284839,4.756644535064697,0.112983226776123,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,WINDOWS_UPDATE,0.40625179737162,0.0046978408009347,5.142275953292847,0.0815574645996093,"{""model__C"": 10.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,MICROSOFT,0.3061334242464151,0.001804689884596,5.341415309906006,0.0779662609100341,"{""model__C"": 10.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,FACEBOOK,0.4708257408404287,0.0102058660806375,4.700951719284058,0.0827587127685546,"{""model__C"": 10.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,DROPBOX,0.6677945919269528,0.0105554920755252,4.428538465499878,0.0963160037994384,"{""model__C"": 100.0, ""model__class_weight"": null}",Full training set; shared 5 grouped folds
+svm_linear,SKYPE,0.2006099669824692,0.0040040923054724,5.444078493118286,0.109199571609497,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,TWITTER,0.1127499987958568,0.0012394602473089,4.4166652202606205,0.1022622108459472,"{""model__C"": 0.01, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
+svm_linear,CLOUDFLARE,0.24628386836328472,0.0023537802536330553,7.272400903701782,0.07611055374145508,"{""model__C"": 1.0, ""model__class_weight"": ""balanced""}",Full training set; shared 5 grouped folds
