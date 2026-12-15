@@ -12,14 +12,16 @@
 | `MLP` (1 logit, activation as a hyperparameter), `train_mlp`, `predict`, `save_mlp`, `TwoLogits` | done (2026-12-11)          |
 | Notebook 2.0, 2.2–2.3 for the 36 features: first search (small networks, 10 apps)            | done (2026-12-11)             |
 | Larger networks on YOUTUBE: stage A (12 networks × 3 learning rates), stages B–E, seeds, final model | done (2026-12-13)     |
-| `results/section2/mlp_grid.csv` (cache, 116 configurations for the 36 features)              | done                          |
+| Shared split (scikit-learn 1.7.2): rows of the old split removed, the 9 apps and one row of stage A recomputed, the cell of the 9 apps added back to the notebook | done (2026-12-15) |
+| `results/section2/mlp_grid.csv` (cache, 90 configurations for the 36 features, all on the shared split) | done                |
 | `results/section2/mlp.csv` (10 apps), `results/models/mlp_youtube.*`                         | done                          |
 | Results and comments in this file and in the notebook                                        | done                          |
 
 **For Sections 3–4:** `results/models/mlp_youtube.*` is the new model (2026-12-13): 36 inputs, (1024, 512, 256) with
 `tanh`, 694k parameters, one logit; CV F1 0.857, test F1 0.861. It replaces the (128, 64, 32) model of 2026-12-11. In
 ART it is used through `TwoLogits` (see "Using and retraining the model"). A copy of the old model (64 features, 2
-logits) would be refused by `load_mlp` with a clear error.
+logits) would be refused by `load_mlp` with a clear error. The rerun of 2026-12-15 did not replace this model (see
+"Final model and test set").
 
 ## Open points for the group
 
@@ -104,7 +106,7 @@ input (36 features in [0, 1]) → [Linear → activation] × number of hidden la
 
 - **Why these networks.** One to four hidden layers, a first layer wider than the input, then narrower ones, so the
   network compresses the features towards the logit. The first search stopped at (256, 128): the training and
-  validation F1 were close and low (0.837 and 0.830), i.e. the networks were underfitting, and the tree and the random
+  validation F1 were close and low (0.834 and 0.826 for (128, 64, 32) on the shared split), i.e. the networks were underfitting, and the tree and the random
   forest reached 0.87–0.89 on YOUTUBE. So the networks were made larger, doubling the width each time, until the F1
   stopped growing. The gap between training and validation F1 tells if a network overfits.
 
@@ -179,12 +181,14 @@ save/load round-trip with identical predictions, `softmax(TwoLogits)` equal to t
   algorithm). Learning rates are on a logarithmic scale, a factor ~3 between neighbours.
 - **The network kept in stage A is a choice, explained in the notebook**, not the maximum: (1024, 512, 256) with
   `lr=3e-4`. Beyond ~700k parameters each doubling of the network adds a few thousandths of F1, about the variation
-  between the folds, while training becomes 3–4 times slower each time. The largest network has the highest F1
+  between the folds, while the training time per fold grows from 56 s to 146 s, 213 s and 562 s. The largest network has the highest F1
   (0.864 against 0.856) with 15 times the parameters and 10 times the training time, and the attacks of Sections 3–4
   are run many times on this model. Stages B–E keep the highest validation F1.
-- **The other 9 apps** keep the rows of the first search (2026-12-11), with (128, 64, 32), `tanh`, batch 256 and Adam
-  tuned on YOUTUBE, and `lr ∈ {1e-3, 3e-3}` × `class_weight ∈ {None, balanced}` per app (4 configurations, the best
-  one kept). They are not searched again with the larger networks: their detectors are not attacked in Sections 3–4.
+- **The other 9 apps** use the configuration of the first search (2026-12-11), (128, 64, 32), `tanh`, batch 256 and
+  Adam tuned on YOUTUBE, with `lr ∈ {1e-3, 3e-3}` × `class_weight ∈ {None, balanced}` per app (4 configurations, the
+  best one kept). The configuration is written explicitly in the notebook (cell after "The 10 apps"), so these rows
+  can be computed again from an empty cache; they were recomputed on the shared split on 2026-12-15. They are not
+  searched again with the larger networks: their detectors are not attacked in Sections 3–4.
 - **Random initialization.** The loss of a network with hidden layers is not convex (Lecture 12). The final YOUTUBE
   configuration is cross-validated again with seeds 0 and 1, to measure how much the F1 depends on the initial
   weights. These runs measure, they don't choose: the final model keeps `SEED = 42`.
@@ -197,7 +201,7 @@ save/load round-trip with identical predictions, `softmax(TwoLogits)` equal to t
 | Hyperparameter                  | Values tried                                                    | Searched on            |
 | ------------------------------- | --------------------------------------------------------------- | ---------------------- |
 | `hidden` (layers and neurons)   | the 12 networks of the table in "Architecture"                  | YOUTUBE                |
-| `lr` (learning rate)            | Adam: 1e-4, 3e-4, 1e-3 (A, B); SGD: 1e-2, 1e-1                  | YOUTUBE                |
+| `lr` (learning rate)            | Adam: 1e-4, 3e-4, 1e-3 (A, B); SGD: 1e-2, 1e-1; 1e-3, 3e-3 for the other 9 apps | YOUTUBE; every app |
 | `batch_size`                    | 256, 512, 2048                                                  | YOUTUBE                |
 | `activation`                    | tanh, relu                                                      | YOUTUBE                |
 | `class_weight`                  | None, balanced                                                  | YOUTUBE; every app in the first search |
@@ -216,13 +220,15 @@ measure the effect of the initialization.
 | YOUTUBE, seeds 0 and 1             | the final configuration                                        | 2         |
 | each of the other 9 apps           | 2 learning rates × 2 class weights (first search)              | 4 × 9     |
 
-The cache also keeps rows the notebook does not use any more: the first search on YOUTUBE with the small networks
-(2026-12-11) and some trials of (4096, 2048, 1024) at other batch sizes. They are ignored, since the notebook reads
-only the configurations it asks for.
+The cache has 90 rows, all on the shared split: the 48 configurations of YOUTUBE and the 36 of the other apps above,
+plus 6 trials of (4096, 2048, 1024) with `lr=3e-5` and at batch 512 and 2048 that the notebook does not use (the best,
+batch 512 with `lr=1e-4`, 0.865). The rows of the first search on YOUTUBE (2026-12-11) were removed on 2026-12-15:
+they had been computed on another train/test split (see "Cache and when the CV must be redone").
 
 ## Results
 
-Run of 2026-12-13, 36 features. All numbers are the CV F1 of class 1 (mean ± std over the 5 folds) unless written
+Run of 2026-12-13 for YOUTUBE; the other 9 apps and the (128, 64, 32) row of stage A with `lr=1e-3` recomputed on
+2026-12-15 on the shared split. 36 features. All numbers are the CV F1 of class 1 (mean ± std over the 5 folds) unless written
 otherwise. Plots in `results/plots/` (not in git; they are also in the notebook outputs).
 
 ### Stage A: network × learning rate (`mlp_youtube_heatmap_architecture_lr.png`)
@@ -234,7 +240,7 @@ otherwise. Plots in `results/plots/` (not in git; they are also in the notebook 
 | (64,)                    | 2k         | 0.705   | 0.743   | **0.779** | 0.781               | 76 s          |
 | (64, 32)                 | 4k         | 0.738   | 0.782   | **0.812** | 0.816               | 82 s          |
 | (128, 64)                | 13k        | 0.760   | 0.806   | **0.823** | 0.830               | 70 s          |
-| (128, 64, 32)            | 15k        | 0.763   | 0.804   | **0.830** | 0.837               | 66 s          |
+| (128, 64, 32)            | 15k        | 0.763   | 0.804   | **0.826** | 0.834               | 57 s          |
 | (256, 128)               | 42k        | 0.787   | 0.818   | **0.827** | 0.835               | 56 s          |
 | (256, 256, 128, 64)      | 116k       | 0.821   | **0.849** | 0.844 | 0.863                 | 101 s         |
 | (512, 256, 128)          | 183k       | 0.830   | **0.848** | 0.844 | 0.863                 | 76 s          |
@@ -245,8 +251,8 @@ otherwise. Plots in `results/plots/` (not in git; they are also in the notebook 
 | (4096, 2048, 1024)       | 10.6M      | **0.864** | 0.858 | 0.823   | 0.890                 | 562 s         |
 
 - **Capacity.** The small networks of the first search were underfitting: training and validation F1 close and low
-  (0.837 and 0.830 for (128, 64, 32)). The F1 grows with the size up to ~700k parameters (0.856), then almost stops:
-  +0.001, +0.004, +0.004 for the next three networks, each 3–4 times more expensive.
+  (0.834 and 0.826 for (128, 64, 32)). The F1 grows with the size up to ~700k parameters (0.856), then almost stops:
+  +0.001, +0.004, +0.004 for the next three networks, which take 146, 213 and 562 s per fold against 56 s.
 - **The best lr falls as the network grows:** 1e-3 up to ~40k parameters, 3e-4 for the middle networks, 1e-4 from
   1.7M on. With `lr=1e-3` the largest networks lose up to 0.04 (0.823 for (4096, 2048, 1024)).
 - **Kept: (1024, 512, 256) with `lr=3e-4`**, for the reasons in "Validation protocol". The training F1 stays within
@@ -291,40 +297,40 @@ otherwise. Plots in `results/plots/` (not in git; they are also in the notebook 
 - SGD with momentum stays 0.03–0.06 below Adam.
 
 **Final configuration on YOUTUBE:** (1024, 512, 256), `tanh`, `lr=3e-4`, batch 512, Adam, `class_weight="balanced"`,
-CV F1 **0.857 ± 0.005** (first search with (128, 64, 32): 0.830 ± 0.006).
+CV F1 **0.857 ± 0.005** ((128, 64, 32) in stage A: 0.826 ± 0.005).
 
 ### The 10 apps (`mlp.csv`, `mlp_validation_f1_per_app.png`)
 
-YOUTUBE from the search above; the other apps from the first search, with (128, 64, 32), `tanh`, batch 256 and Adam,
-`lr ∈ {1e-3, 3e-3}` × class weights per app. Comparison with the other classifiers of Section 2 (CV F1 from
+YOUTUBE from the search above; the other apps with the configuration of the first search, (128, 64, 32), `tanh`,
+batch 256 and Adam, `lr ∈ {1e-3, 3e-3}` × class weights per app (recomputed on 2026-12-15, shared split). Comparison with the other classifiers of Section 2 (CV F1 from
 `decision_tree.csv` and `random_forest.csv`, same features and folds).
 
 | App            | class 1 | network         | best `lr` | best `class_weight` | MLP               | `balanced` − None | Decision tree | Random forest |
 | -------------- | ------- | --------------- | --------- | ------------------- | ----------------- | ----------------- | ------------- | ------------- |
 | YOUTUBE        | 33.8%   | (1024, 512, 256) | 3e-4     | balanced            | 0.857 ± 0.005     | +0.000            | 0.871         | 0.887         |
-| AMAZON         | 17.2%   | (128, 64, 32)   | 1e-3      | None                | 0.812 ± 0.008     | −0.038            | 0.855         | 0.867         |
-| MICROSOFT      | 10.8%   | (128, 64, 32)   | 1e-3      | None                | 0.630 ± 0.011     | −0.091            | 0.747         | 0.733         |
-| GMAIL          | 8.0%    | (128, 64, 32)   | 3e-3      | None                | 0.585 ± 0.012     | −0.124            | 0.677         | 0.673         |
-| WINDOWS_UPDATE | 6.8%    | (128, 64, 32)   | 1e-3      | None                | 0.833 ± 0.018     | −0.136            | 0.901         | 0.899         |
-| SKYPE          | 6.1%    | (128, 64, 32)   | 1e-3      | None                | 0.525 ± 0.028     | −0.143            | 0.678         | 0.658         |
-| FACEBOOK       | 5.7%    | (128, 64, 32)   | 1e-3      | None                | 0.871 ± 0.005     | −0.237            | 0.920         | 0.919         |
-| DROPBOX        | 5.0%    | (128, 64, 32)   | 1e-3      | None                | 0.846 ± 0.004     | −0.199            | 0.880         | 0.888         |
-| TWITTER        | 3.6%    | (128, 64, 32)   | 3e-3      | None                | 0.283 ± 0.024     | −0.103            | 0.534         | 0.426         |
-| CLOUDFLARE     | 2.9%    | (128, 64, 32)   | 1e-3      | None                | 0.678 ± 0.014     | −0.227            | 0.765         | 0.757         |
+| AMAZON         | 17.2%   | (128, 64, 32)   | 1e-3      | None                | 0.814 ± 0.005     | −0.033            | 0.855         | 0.867         |
+| MICROSOFT      | 10.8%   | (128, 64, 32)   | 1e-3      | None                | 0.609 ± 0.015     | −0.091            | 0.747         | 0.733         |
+| GMAIL          | 8.0%    | (128, 64, 32)   | 1e-3      | None                | 0.586 ± 0.009     | −0.122            | 0.677         | 0.673         |
+| WINDOWS_UPDATE | 6.8%    | (128, 64, 32)   | 1e-3      | None                | 0.818 ± 0.017     | −0.127            | 0.901         | 0.899         |
+| SKYPE          | 6.0%    | (128, 64, 32)   | 1e-3      | None                | 0.530 ± 0.020     | −0.168            | 0.678         | 0.658         |
+| FACEBOOK       | 5.8%    | (128, 64, 32)   | 1e-3      | None                | 0.864 ± 0.004     | −0.218            | 0.920         | 0.919         |
+| DROPBOX        | 5.0%    | (128, 64, 32)   | 1e-3      | None                | 0.848 ± 0.021     | −0.194            | 0.880         | 0.888         |
+| TWITTER        | 3.6%    | (128, 64, 32)   | 1e-3      | None                | 0.282 ± 0.020     | −0.097            | 0.534         | 0.426         |
+| CLOUDFLARE     | 2.9%    | (128, 64, 32)   | 1e-3      | None                | 0.628 ± 0.034     | −0.198            | 0.765         | 0.757         |
 
-- `lr=1e-3` is the best for 7 of the 9 other apps; `3e-3` wins on GMAIL and TWITTER by less than 0.01.
+- `lr=1e-3` is the best for all the 9 other apps; on FACEBOOK and TWITTER `3e-3` is within 0.002.
 - `balanced` never helps: a tie on YOUTUBE, the most frequent app. On the rarer apps `pos_weight` is large (≈ 19 at
   5% of positives): the network pushes many negatives above the 0.5 threshold, recall goes up, precision falls more,
-  and F1 drops by 0.04–0.24.
-- The MLP is below the decision tree and the random forest on every app: by 0.01–0.03 on YOUTUBE, by 0.03–0.07 on the
-  other easy apps (FACEBOOK, DROPBOX, WINDOWS_UPDATE, AMAZON), by 0.08–0.15 on MICROSOFT, GMAIL, SKYPE and
+  and F1 drops by 0.03–0.22.
+- The MLP is below the decision tree and the random forest on every app: by 0.01–0.03 on YOUTUBE, by 0.03–0.06 on
+  FACEBOOK, DROPBOX and AMAZON, by 0.08–0.09 on WINDOWS_UPDATE and GMAIL, by 0.12–0.15 on MICROSOFT, SKYPE and
   CLOUDFLARE, by 0.14–0.25 on TWITTER. The order of difficulty of the apps is about the same for the three models.
 
 ### Why the MLP is below the trees
 
 On YOUTUBE the MLP reaches 0.857, against 0.871 for the decision tree and 0.887 for the random forest, and even the
 largest network tried (10.6M parameters) stays at 0.864. Capacity explains part of the old gap: the small networks of
-the first search underfitted (0.830), and the larger ones brought the gap to the tree from ~0.04 to ~0.015. Beyond
+the first search underfitted (0.826), and the larger ones brought the gap to the tree from ~0.04 to ~0.015. Beyond
 ~700k parameters the gain stops, and the training F1 of the MLP (0.877) is still far from the tree's 0.947 on the
 training folds (`02b_tree.ipynb`): the network does not even fit the training data as well as the tree. Our
 explanation for the remaining gap (an interpretation, not tested with a separate experiment):
@@ -375,6 +381,13 @@ early stopping at epoch 45, before the gap grows. The F1 agree: 0.877 on the tra
 
 Test F1 is in line with the CV F1 (0.857). Recall is much higher than precision: the effect of `balanced`, which
 moves the errors towards false positives. The (128, 64, 32) model of 2026-12-11 had test F1 0.834.
+
+These are the numbers of the saved model, the one used in Sections 3–4. The notebook outputs of 2026-12-15 show a
+new training of 2.3 with the same configuration, split and seed: best epoch 54 (59 epochs, 41 s), test F1 0.863
+(precision 0.806, recall 0.929, AUC-ROC 0.972). Training on the GPU is reproducible on the same machine, but not
+across machines: another GPU (or other versions of PyTorch and CUDA) adds the numbers in a different order, so the
+two runs stop at different epochs; 0.002 of test F1 is as small as the effect of the seed. That model was not committed: `results/models/` was restored to the 2026-12-13
+model, so Section 4 (whose baseline is this model) stays consistent.
 
 ### Previous run (64 features, 2 logits, 2026-11-16) — superseded
 
@@ -430,13 +443,15 @@ cross-validation is needed for this.
 
 `notebooks/02a_mlp.ipynb` from the top, kernel: the project `.venv`. With the cache in place it takes a few minutes:
 loading the data, 2.2 only reads the cache, 2.3 takes a `group_sample` of the whole training set and trains the final
-model. 2.3 overwrites `results/models/mlp_youtube.*`. The seed is fixed, so the result is the same up to
-GPU floating-point noise. To do another app change `APP` in 2.0 (files take the app name, `mlp_<app>`). Do not save
+model. 2.3 overwrites `results/models/mlp_youtube.*`. The seed is fixed: on the same machine the model comes out
+identical, on another machine (another GPU, or other versions of PyTorch and CUDA) it differs slightly and the best
+epoch can change. After a rerun, `git restore results/models/` keeps the committed model, unless the group decides to replace it (Section 4 would then be rerun). To do another app change `APP` in 2.0 (files take the app name, `mlp_<app>`). Do not save
 the notebook from VS Code over a version executed from the terminal.
 
-The outputs saved in the notebook come from the run of 2026-12-13: stage A was already in the cache and prints "0
-min", stage B prints the time of its 6 new configurations. The times of the full search are in "Training time" below
-and in the comments at the end of 2.2.
+The outputs saved in the notebook come from the run of 2026-12-15 (RTX 5070): stage A trains only (128, 64, 32) with
+`lr=1e-3` (9 min with the fold data), stages B–E and the seeds are read from the cache ("0 min"), the 9 apps take
+104 min, then the final model is trained again (see "Final model and test set"). The times of the full search are in
+"Training time" below and in the comments at the end of 2.2.
 
 ### Cache and when the CV must be redone
 
@@ -448,8 +463,12 @@ group gets the results with a `git pull` and nobody needs a GPU.
 
 - **To force a retraining**, delete the corresponding row(s) from `mlp_grid.csv`, or the whole file.
 - The CV **must** be redone when the old numbers are no longer comparable: a change in the preprocessing (handled
-  automatically for the feature list, not for `LogMinMaxScaler`), in the folds or `SEED`, or in the training
-  procedure itself (loss, output form, patience).
+  automatically for the feature list, not for `LogMinMaxScaler`), in the train/test split, the folds or `SEED`, or in
+  the training procedure itself (loss, output form, patience).
+- **The split depends on the scikit-learn version.** From version 1.8 `StratifiedGroupKFold` gives another split
+  (only ~20% of the test flows in common), so `requirements.txt` pins 1.7.2 and `load_train_test` raises an error if
+  the sizes are not 403,758 / 101,091. The fingerprint does not see a change of split: on 2026-12-15 the 63 rows
+  computed with scikit-learn 1.9 (first search on YOUTUBE, the 9 apps) were removed by hand and recomputed.
 - It must **not** be redone to retrain the final model, to use it with ART, or to change plots and text.
 
 ## Training time
@@ -466,10 +485,11 @@ Sum of the trainings of each part, from the `fit_time_s` of `mlp_grid.csv` (5 fo
 | of which (2048, 1024, 512)                                  | 3              | ~35 min     |
 | Stages B–E, seeds, on (1024, 512, 256)                      | 12             | ~1 h 15 min |
 | Final model and test                                        | —              | ~1 min      |
-| First search of the other 9 apps (2026-12-11, RTX 5070)     | 36             | ~2 h        |
+| The other 9 apps (2026-12-15, RTX 5070)                     | 36             | ~1 h 45 min |
 
 The notebook run of 2026-12-13 found stage A in the cache and trained only stages B–E and the seeds (about 1 h 25 min
-with the fold data). With the whole cache in place the notebook takes a few minutes: only the final model is trained.
+with the fold data). The run of 2026-12-15 (RTX 5070) trained one row of stage A, the 9 apps and the final model:
+about 1 h 55 min. With the whole cache in place the notebook takes a few minutes: only the final model is trained.
 
 ### Where the time goes
 
@@ -520,3 +540,9 @@ halve the rest, for the same F1 within the noise.
   then almost stops (0.856 → 0.864 for 15× the parameters), so (1024, 512, 256) is kept, with the reason written in
   the notebook. Final YOUTUBE model (1024, 512, 256) `tanh`, `lr=3e-4`, batch 512, Adam, `balanced`: CV F1
   0.857 ± 0.005, test F1 0.861. The other 9 apps keep the first search. Results, comments and times rewritten.
+- 2026-12-15 — shared split. The rows computed with scikit-learn 1.9 (another train/test split) were removed from
+  the cache (the first search on YOUTUBE and the 9 apps, 63 rows). The cell of the other 9 apps, which only read
+  the cache, was added back to the notebook with the configuration written explicitly, and the notebook rerun on the
+  shared split (scikit-learn 1.7.2): the 9 apps change by 0.011 on average (CLOUDFLARE −0.05, within its std of
+  0.034 over the folds) and all now choose `lr=1e-3`; YOUTUBE and its choices are unchanged. The final model was
+  not replaced. Notebook comments and these notes updated.
