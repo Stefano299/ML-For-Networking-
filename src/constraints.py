@@ -1,7 +1,8 @@
 import numpy as np
 
 # Section 3.3 (and the trigger of 4.1): which of the 36 features an attacker can change, and in which direction.
-# Full reasoning in docs/project/SECTION3_CONTROLLABLE_FEATURES.md.
+# Full reasoning in docs/SECTION3_CONTROLLABLE_FEATURES.md. Section 3.3 uses the client with
+# feature_directions(["fwd"], ["pad", "delay", "set"]) (no extra packets, 12 features).
 #
 # The attacker acts only on the packets it sends ("fwd" = client -> server/proxy, "bwd" = server/proxy -> client)
 # and can only (project specification, Section 3.3):
