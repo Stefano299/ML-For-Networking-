@@ -124,7 +124,14 @@ numbers as the separate notebooks.
 
 ## 5. Decisions shared by all the parts
 
-Fixed in `src/attacks.py` (step 0). Change them only if the whole group agrees, before the parts start.
+Fixed in `src/attacks.py` (step 0): only what the parts compare with each other, i.e. the ε grid, how every metric
+is computed, the CSV columns, the attack settings and the constraints. Free for each part, decided while working:
+which metrics to show and comment, extra ε values (as extra rows, keeping the grid), extra attacks and plots; the
+"frequently deceive" threshold below can also be discussed once the first curves are out (`eps_90` is already
+there). A fixed decision can still change: agreed by the group, one small commit on `main`, then everyone pulls and
+reruns. At the end 3A can rerun everything: the merged notebook rewrites all the CSV files with the current
+`src/attacks.py`. Exceptions: the models of 3C are loaded if their files exist, so when the training changes delete
+`results/models/mlp_youtube_advtrain_*` to retrain them; the numbers written in the comment cells are updated by hand.
 
 - **Data and detector.** `load_train_test()` (shared split, scikit-learn 1.7.2), the saved detector and its scaler.
   Only the **test set** (101,091 flows, 34,299 YouTube) is attacked. 3C trains on the training set only.
