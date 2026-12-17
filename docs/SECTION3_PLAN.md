@@ -1,12 +1,14 @@
-# Section 3 — Work plan for 3 people (parts 3A, 3B, 3C)
+# Section 3 — Work plan (parts 3A, 3B, 3C and the integration)
 
 > Written on 2026-12-16. Read it together with the assignment (`docs/project/project-instructions.pdf`, Section 3)
 > and `docs/SECTION3_CONTROLLABLE_FEATURES.md` (which features the attacker controls, used by 3.3).
 > It does not change anything in Sections 1, 2 and 4.
 >
-> In short: three people work in parallel on three separate notebooks (`03a`, `03b`, `03c`), all built on the shared
-> code of `src/attacks.py`. 3A also writes a small summary notebook (`03d`) and, at the end, merges the four notebooks
-> into the single notebook of Section 3, `notebooks/03_adversarial.ipynb`, with a merge script (section 11).
+> In short: two people do the three parts on three separate notebooks (`03a`, `03b`, `03c`): one of them does 3A and
+> one of 3B and 3C, the other the remaining part. All the notebooks are built on the shared code of `src/attacks.py`.
+> A third person, the **integration**, wrote the shared code (step 0) and, at the end, checks the code and the data
+> of every part, writes a small summary notebook (`03d`) with the results of all the parts and merges the four
+> notebooks into the single notebook of Section 3, `notebooks/03_adversarial.ipynb`, with a merge script (section 11).
 
 ## 1. What the assignment asks
 
@@ -26,15 +28,19 @@ if `APP` changes) is the MLP of Section 2.3, saved in `results/models/mlp_youtub
 | 3.3 | Robust accuracy constrained vs unconstrained at the same ε; ε now required; implications | 3B |
 | 3.4 | A countermeasure, e.g. adversarial training (`art.defences.trainer`) | 3C |
 | 3.4 | New classifier on clean data and on new adversarial data crafted against it: clean accuracy, robust accuracy, detection rate of the app | 3C |
-| — | One notebook for Section 3 with all the results | 3A (`03d` + merge) |
+| — | One notebook for Section 3 with all the results | integration (checks, `03d` and merge) |
 
 ## 2. The split, and why
 
 | Part | Who | Topic | Notebooks | Results (`results/section3/`) | Estimated work |
 | --- | --- | --- | --- | --- | --- |
-| **3A** | | Step 0 (shared code), 3.1 random noise, summary and merge | `03a_random_noise.ipynb`, `03d_summary.ipynb`, at the end `03_adversarial.ipynb` | `noise.csv`, `noise_per_feature.csv` | ~4 h + ~6 h + ~3 h |
+| **3A** | | 3.1 random noise | `03a_random_noise.ipynb` | `noise.csv`, `noise_per_feature.csv` | ~6 h |
 | **3B** | | 3.2 ART attacks + 3.3 constrained attacks | `03b_art_attacks.ipynb` | `attacks.csv`, `attack_features.csv` | ~6 h + ~5 h |
 | **3C** | | 3.4 adversarial training | `03c_adversarial_training.ipynb` | `advtrain.csv`, `advtrain_clean.csv`, models in `results/models/` | ~10 h (plus training time on the GPU) |
+| **Integration** | | Step 0 (shared code, done); at the end the checks of the code and the data of every part, the summary and the merge | at the end `03d_summary.ipynb`, `03_adversarial.ipynb` | none of its own (the final run rewrites all of them) | ~4 h (done) + ~3 h + ~2 h |
+
+The same person does 3A and one of 3B, 3C, but with one notebook and one branch per part, as if they were two
+people: the rules for the merge (section 4) do not change. The integration writes only the summary (`03d`).
 
 Why this split:
 
@@ -49,7 +55,8 @@ Why this split:
   code (`src/attacks.py`) is written in step 0, before the split. Notebooks are never edited by two people.
 - **The final merge is mechanical.** The notebooks follow the rules of section 4, so the merge script only
   concatenates their cells into `03_adversarial.ipynb`; nothing has to be rewritten by hand.
-- **It is balanced.** 3A is the lightest analysis, so it also does step 0, the summary and the merge.
+- **It is balanced.** 3A is the lightest analysis, so its person also does one of the other two parts. Step 0, the
+  checks, the summary and the merge go to the integration, which has no part of its own.
 
 Alternatives that we rejected:
 
@@ -67,26 +74,28 @@ Alternatives that we rejected:
 
    | Part | Files it creates or changes |
    | --- | --- |
-   | 3A | `src/attacks.py` and this plan (step 0 only), `notebooks/03a_random_noise.ipynb`, `notebooks/03d_summary.ipynb`, `results/section3/noise*.csv`, at the end `notebooks/03_adversarial.ipynb` |
+   | 3A | `notebooks/03a_random_noise.ipynb`, `results/section3/noise*.csv` |
    | 3B | `notebooks/03b_art_attacks.ipynb`, `results/section3/attack*.csv` |
    | 3C | `notebooks/03c_adversarial_training.ipynb`, `results/section3/advtrain*.csv`, `results/models/mlp_youtube_advtrain_*` |
+   | Integration | `src/attacks.py` and this plan (step 0 and the agreed fixes), at the end `notebooks/03d_summary.ipynb`, `notebooks/03_adversarial.ipynb` and the CSV files rewritten by its run |
 
 3. **Shared files are frozen after step 0:** `src/attacks.py`, `src/constraints.py`, `src/models.py`,
    `src/data.py`, `src/evaluation.py`. A bug fix or a new shared function goes in a small separate commit on `main`,
    announced to the group; the others then run `git merge main` on their branch (text files merge without problems).
    Code needed by one part only stays in that part's notebook.
-4. **Notebooks:** only the owner edits a notebook. Before every commit: restart the kernel, run all, save, and check
-   that the outputs are on disk (VS Code can keep an old version in memory: close the tab with "Don't Save" if a file
-   was changed outside VS Code). The outputs are committed, as in Section 2.
+4. **Notebooks:** only the owner edits a notebook (at the end, the integration can make small fixes, telling the owner:
+   section 11). Before every commit: restart the kernel, run all, save, and check that the outputs are on disk (VS Code
+   can keep an old version in memory: close the tab with "Don't Save" if a file was changed outside VS Code). The
+   outputs are committed, as in Section 2.
 5. **`results/models/mlp_youtube.*` must never change.** It is the detector attacked by Section 3 and used by
    Section 4. If a notebook overwrites it by mistake: `git restore results/models/`. Never `git add -A` or
    `git commit -a`: add the files by name.
-6. **Merging the branches:** they touch different files, so they merge into `main` in any order without conflicts.
-   Then 3A builds `03_adversarial.ipynb` (section 11). The notebooks of the parts stay in the repo as the record of
-   the work; the single notebook of Section 3 is `03_adversarial.ipynb`.
-7. Results computed on the GPU can differ in the last digits from one machine to another (we saw it in Section 2).
-   Each owner runs their notebook and commits their CSVs. The final run of `03_adversarial.ipynb` rewrites the CSVs
-   on 3A's machine: those are the numbers of the report. The adversarially trained models are not trained again:
+6. **Merging the branches:** they touch different files, so they merge into `main` in any order without conflicts. Then
+   the integration checks the parts and builds `03_adversarial.ipynb` (section 11). The notebooks of the parts stay in
+   the repo as the record of the work; the single notebook of Section 3 is `03_adversarial.ipynb`.
+7. Results computed on the GPU can differ in the last digits from one machine to another (we saw it in Section 2). Each
+   owner runs their notebook and commits their CSVs. The final run of `03_adversarial.ipynb` rewrites the CSVs on the
+   integration's machine: those are the numbers of the report. The adversarially trained models are not trained again:
    `03_adversarial.ipynb` loads the ones committed by 3C.
 
 ## 4. Rules for the notebooks, so that they can be merged into one
@@ -129,7 +138,7 @@ is computed, the CSV columns, the attack settings and the constraints. Free for 
 which metrics to show and comment, extra ε values (as extra rows, keeping the grid), extra attacks and plots; the
 "frequently deceive" threshold below can also be discussed once the first curves are out (`eps_90` is already
 there). A fixed decision can still change: agreed by the group, one small commit on `main`, then everyone pulls and
-reruns. At the end 3A can rerun everything: the merged notebook rewrites all the CSV files with the current
+reruns. At the end the integration can rerun everything: the merged notebook rewrites all the CSV files with the current
 `src/attacks.py`. Exceptions: the models of 3C are loaded if their files exist, so when the training changes delete
 `results/models/mlp_youtube_advtrain_*` to retrain them; the numbers written in the comment cells are updated by hand.
 
@@ -176,7 +185,7 @@ not results). Recall of class 1 (clean: 0.937):
 So `eps_50` is around 1 for the noise, ~0.05 for PGD and ~0.2–0.5 for the constrained PGD. In the same probe, the
 median L2 distance between a YouTube test flow and the nearest non-YouTube flow was ~0.18.
 
-## 6. Step 0 — shared code (3A, before the split)
+## 6. Step 0 — shared code (integration, before the split)
 
 `src/attacks.py`: the constants of section 5 (`APP`, `EPS_GRID`, `NOISE_DRAWS`, `FGSM_PARAMS`, `PGD_PARAMS`,
 `PGD_STEP_FRACTION`, `CONSTRAINTS`, `RESULTS_DIR`, `MODELS_DIR`) and these functions. The comments in the file
@@ -217,13 +226,13 @@ Checks done on 2026-12-16, with scripts outside the repo (nothing written in the
   ~1e-14);
 - `adversarial_training` with `constraint="none"` gives exactly the same weights as ART's `AdversarialTrainer` (same
   seeds, one epoch, difference 0.0), and the same weights on a second run;
-- starter cells for the four notebooks (kept by 3A, they are not part of this plan), built into the notebooks and run
-  with `jupyter nbconvert --execute` on a copy of the repo, `03b` first (so without `noise.csv`, as on 3B's branch),
-  with 3C at 2 epochs instead of 100 to keep it short: no errors, no warnings. Times with `load_detector`: `03a` 79 s,
-  `03b` 226 s, `03c` 569 s, `03d` 50 s. A static check of the cells found no name used across cells without the prefix
-  of its part (rule 3 of section 4) and no reassigned shared name. Then the merge script merged the four notebooks (37
-  cells, kernel metadata kept, no outputs) and the merged notebook ran in 725 s, loading the models of 3C: all six CSV
-  files are identical to the ones of the separate notebooks.
+- starter cells for the four notebooks (kept by the integration, they are not part of this plan), built into the
+  notebooks and run with `jupyter nbconvert --execute` on a copy of the repo, `03b` first (so without `noise.csv`, as on
+  3B's branch), with 3C at 2 epochs instead of 100 to keep it short: no errors, no warnings. Times with `load_detector`:
+  `03a` 79 s, `03b` 226 s, `03c` 569 s, `03d` 50 s. A static check of the cells found no name used across cells without
+  the prefix of its part (rule 3 of section 4) and no reassigned shared name. Then the merge script merged the four
+  notebooks (37 cells, kernel metadata kept, no outputs) and the merged notebook ran in 725 s, loading the models of 3C:
+  all six CSV files are identical to the ones of the separate notebooks.
 
 ## 7. Starting point for every part (after step 0)
 
@@ -240,7 +249,7 @@ the same setup in several places, and `03_adversarial.ipynb` is rebuilt by the m
    ```
 
 2. Create a new, empty notebook (`notebooks/03a_random_noise.ipynb`, `03b_art_attacks.ipynb` or
-   `03c_adversarial_training.ipynb`; 3A later also `03d_summary.ipynb`) with the project's `.venv` kernel.
+   `03c_adversarial_training.ipynb`; the integration later `03d_summary.ipynb`) with the project's `.venv` kernel.
    Cell 1, markdown: the title, e.g. `# Section 3 - part 3B: attacks with ART (3.2, 3.3)`. Cell 2: this shared first
    cell, copied exactly (rule 1 of section 4):
 
@@ -394,25 +403,40 @@ earlier). After that the notebook loads them and runs in ~8 minutes.
 Done when: the three models, `advtrain.csv` and `advtrain_clean.csv` committed, the notebook runs from the top
 (loading the saved models), comments written.
 
-## 11. Summary (`03d_summary.ipynb`) and the single notebook (`03_adversarial.ipynb`) — 3A
+## 11. Checks, summary (`03d_summary.ipynb`) and the single notebook (`03_adversarial.ipynb`) — integration
 
 When the three branches are merged into `main`:
 
-1. **`03d_summary.ipynb`**: the shared first cell, then it only reads the CSV files: one plot with the
-   detection rate of the detector against ε for noise, FGSM and PGD (unconstrained and constrained), the table of
-   `eps_50` / `eps_90` for every model, attack and constraint, the clean metrics of the adversarially trained models,
-   and short answers to all the questions of the PDF (section 12).
-2. **Merge** with a short `nbformat` script (kept by 3A, run from the project root): it rebuilds
-   `notebooks/03_adversarial.ipynb` with the introduction already in it (its first markdown cell, by Stefano), the
-   shared first cell once, then the cells of `03a`, `03b`, `03c`, `03d` without their titles, without outputs. It keeps
-   the notebook's metadata (kernel). It stops if a notebook has a different shared first cell.
-3. Open `03_adversarial.ipynb`, **Restart & Run All**, save, check that the outputs are on disk. The run rewrites the
+1. **Checks** (integration), on `main` with all the parts:
+   - code: every notebook follows section 4 (shared cell identical, prefixes, `d` never changed, other parts read
+     only from the CSV files, seeds) and runs from the top in a new kernel; `src/` changed only by agreed commits;
+     `results/models/mlp_youtube.*` never changed (`git log -- results/models/mlp_youtube.pt` has no Section 3
+     commit);
+   - data: `noise.csv`, `attacks.csv` and `advtrain.csv` have the columns of `result_row` and every ε of `EPS_GRID`; at
+     ε = 0 the detector has the metrics of Section 2.3 (accuracy 0.8975, `recall_1` 0.9389); `max_l2` ≤ ε (up to float32
+     rounding, ~1e-5 relative); the rows of the detector in `advtrain.csv` equal the ones in `attacks.csv` for the same
+     attack, constraint and ε (up to the last digits); the models of 3C are committed and `advtrain_none_eps0` is close
+     to the detector on clean data;
+   - plausibility, to look into if it fails: PGD at least as strong as FGSM, the constrained attacks weaker than the
+     unconstrained ones at the same ε, the comments agree with the numbers.
+   A problem goes back to the owner of the notebook, who fixes it and commits; a small fix can be done directly by
+   the integration, telling the owner.
+2. **`03d_summary.ipynb`** (integration), on the checked results: the shared first cell, then it only reads the CSV
+   files: one plot with the detection rate of the detector against ε for noise, FGSM and PGD (unconstrained and
+   constrained), the table of `eps_50` / `eps_90` for every model, attack and constraint, the clean metrics of the
+   adversarially trained models, and short answers to all the questions of the PDF (section 12).
+3. **Merge** (integration) with a short `nbformat` script (kept by the integration, run from the project root): it
+   rebuilds `notebooks/03_adversarial.ipynb` with the introduction already in it (its first markdown cell, by Stefano),
+   the shared first cell once, then the cells of `03a`, `03b`, `03c`, `03d` without their titles, without outputs. It
+   keeps the notebook's metadata (kernel). It stops if a notebook has a different shared first cell.
+4. Open `03_adversarial.ipynb`, **Restart & Run All**, save, check that the outputs are on disk. The run rewrites the
    CSV files of `results/section3/` (same numbers as the parts, up to the last digits on another GPU) and loads the
    models of 3C. Expected time: about 12 minutes (725 s in the test of section 6).
-4. Commit `notebooks/03_adversarial.ipynb`, `notebooks/03d_summary.ipynb` and the CSV files.
+   The CSV files must stay the same as the ones of the parts, apart from `time_s` and the last digits.
+5. Commit `notebooks/03d_summary.ipynb`, `notebooks/03_adversarial.ipynb` and the CSV files.
 
-If a part changes after the merge, its owner updates their notebook and 3A runs the script again: the merge can be
-repeated at any time, it never edits the notebooks of the parts.
+If a part changes after the merge, its owner updates their notebook and the integration runs the script again: the merge
+can be repeated at any time, it never edits the notebooks of the parts.
 
 ## 12. Questions the report must answer
 
@@ -433,11 +457,12 @@ repeated at any time, it never edits the notebooks of the parts.
 ## 13. Order of work and sync points
 
 1. The group reads this plan and agrees on section 5 (ε grid, metrics, "frequently deceive" = 50%) and section 4.
-2. 3A commits step 0 on `main`. 3B and 3C can meanwhile read ART's `get_started_pytorch.py` and the docs of
-   `FastGradientMethod`, `ProjectedGradientDescent` and `AdversarialTrainer`.
+2. The integration commits step 0 on `main` (done). 3B and 3C can meanwhile read ART's `get_started_pytorch.py` and the
+   docs of `FastGradientMethod`, `ProjectedGradientDescent` and `AdversarialTrainer`.
 3. Everybody creates their branch from the updated `main` (section 7) and works in parallel.
 4. Sync: 3A shares the `eps_50` of the noise (for 3B, step 3); 3B shares the `eps_50` of PGD on the test set (3C
    chooses its ε on the early-stopping set, but the two should be close).
 5. Each part merges its branch into `main` when its "done when" is met.
-6. 3A writes `03d`, runs the merge (section 11); the group writes the report of Section 3.
+6. The integration checks the parts, writes `03d` and runs the merge (section 11); the group writes the report of
+   Section 3.
 
