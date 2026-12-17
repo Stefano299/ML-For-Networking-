@@ -112,7 +112,7 @@ numbers as the separate notebooks.
 2. **Imports.** The shared cell imports what every part needs. Anything else (e.g. `torch`, `json`, `nbformat`) is
    imported in the first code cell of the part.
 3. **Names.** Every variable or function used in more than one cell starts with the prefix of the part: `noise_`
-   (3A), `atk_` (3B), `adv_` (3C), `sum_` (3D); constants in capitals with the same prefix (e.g. `NOISE_EPS`,
+   (3A), `atk_` (3B), `adv_` (3C), `sum_` (`03d`); constants in capitals with the same prefix (e.g. `NOISE_EPS`,
    `ADV_EPOCHS`). Short names (`eps`, `m`, `X_adv`, `fig`, `ax`, `lo`, `hi`) only inside one cell. Never reassign
    the names of the shared cell (`d`, `EPS_GRID`, `predict`, ...).
 4. **`d` is read-only.** Never change `d` or its arrays in place (e.g. `d.X_test_s[:, j] = ...`): work on a copy
@@ -278,7 +278,7 @@ the same setup in several places, and `03_adversarial.ipynb` is rebuilt by the m
    d = load_detector()  # data, detector, scaled test set, ART classifier; checks the metrics of Section 2.3
    ```
 
-3. Then the cells of your part, following the steps of your section (8: 3A, 9: 3B, 10: 3C, 11: 3D) and the rules
+3. Then the cells of your part, following the steps of your section (8: 3A, 9: 3B, 10: 3C, 11: `03d`) and the rules
    of section 4, with the markdown explanations and the comments of the results.
 4. Commit only your own files, by name, e.g.:
 
