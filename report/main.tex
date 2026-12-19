@@ -1,0 +1,60 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../results/plots/}}
+\setlist{itemsep=1pt,topsep=2pt}
+
+% nomi di feature e colonne scritti come nel dataset; possono andare a capo dopo . e _
+\DeclareUrlCommand\feat{\urlstyle{tt}}
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\_}
+\makeatother
+\setlength{\emergencystretch}{2em}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Adversarial attacks on network traffic classifiers}\\[3pt]
+ML4N, Group Project 4, group AD\\  % TODO: nomi e matricole
+\end{center}
+\suppressfloats[t]  % niente tabelle sopra il titolo
+
+\input{sezioni/sezione1}
+% \input{sezioni/sezione2}
+% \input{sezioni/sezione3}
+% \input{sezioni/sezione4}
+
+\begin{thebibliography}{9}
+\small
+
+\bibitem{kaggle}
+J.~S.~Rojas, \emph{IP Network Traffic Flows Labeled with 75 Apps}, Kaggle.
+\url{https://www.kaggle.com/datasets/jsrojas/ip-network-traffic-flows-labeled-with-87-apps}
+
+\bibitem{cicflowmeter}
+G.~Draper-Gil, A.~H.~Lashkari, M.~S.~I.~Mamun, A.~A.~Ghorbani,
+``Characterization of Encrypted and VPN Traffic Using Time-Related Features'', \emph{ICISSP}, 2016.
+
+\bibitem{sklearn}
+F.~Pedregosa et al., ``Scikit-learn: Machine Learning in Python'', \emph{Journal of Machine Learning Research},
+12, 2011. Documentazione: \url{https://scikit-learn.org/stable/}
+
+\bibitem{engelen}
+G.~Engelen, V.~Rimmer, W.~Joosen, ``Troubleshooting an Intrusion Detection Dataset: the CICIDS2017 Case Study'',
+\emph{IEEE Security and Privacy Workshops (SPW)}, 2021.
+
+\end{thebibliography}
+
+\end{document}

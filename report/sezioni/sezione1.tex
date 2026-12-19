@@ -1,0 +1,214 @@
+% =====================================================================
+\section{Data acquisition and exploration}
+\label{sec:dati}
+% =====================================================================
+
+\subsection{Data acquisition}
+
+We use Kaggle's \emph{IP Network Traffic Flows Labeled with 75 Apps} dataset \cite{kaggle}, containing
+about 3.58 million flows and 78 distinct \feat{ProtocolName} labels. Every row is 
+a bidirectional flow described by about 80 features computed by CICFlowMeter \cite{cicflowmeter}. As requested, we keep 
+the flows of only 10 applications, which are 504\,885 (14\% of the original dataset).
+
+\subsection{Preprocessing}
+
+\paragraph{Removed rows and columns.}
+36 rows are identical in every column, including \feat{Flow.ID} and \feat{Timestamp}, so they are the 
+same flow exported twice and we remove them. 
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{The 24 columns removed in the preprocessing.}
+\label{tab:colonne}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Columns & Reason \\
+\midrule
+\feat{Source.IP}, \feat{Destination.IP}, \feat{Timestamp} &
+They describe the capture, not the application, and the model would memorize them. \\
+\feat{Flow.ID} & It's an identifier, we keep it apart for the split. \\
+\feat{Source.Port} & 36\,253 values, it's a categorical feature and it has too many values to be one-hot encoded. Furthermore, it doesn't depend on the application, but it's a random ephemeral port chosen by the OS of the client. \\
+\feat{ProtocolName}, \feat{L7Protocol} & The first one becomes the label, the second one is just its numerical code. \\
+11 constant features: 6 \feat{*Bulk*}, \feat{Bwd.PSH.Flags}, \feat{Fwd.URG.Flags}, \feat{Bwd.URG.Flags}, \feat{CWE.Flag.Count},
+\feat{Label} & They have the same value in every row. \\
+6 duplicates: 4 \feat{Subflow.*}, \feat{Fwd.Header.Length.1}, \feat{SYN.Flag.Count} &
+Identical in every row to \feat{Total.*}, \feat{Fwd.Header.Length}, \feat{Fwd.PSH.Flags}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Missing values and encodings}
+CICFlowMeter writes $-1$ when it doesn't see the TCP window, so it's a missing value. In \feat{Init_Win_bytes_forward} it happens 
+only in the 365 UDP flows, that are already identified by \feat{Protocol_17}, so we just set it to 0. 
+In \feat{Init_Win_bytes_backward} it happens in 9.9\% of the flows, so we replaced it with 0 adding the \feat{Init_Win_bytes_backward_missing}
+flag, since 0 is still a possible window. 
+Removing the samples with this missing value would have cost 10\% of the dataset, and the flag adds useful information 
+since, for example, it's 1 in 41\% of FACEBOOK flows, and in 5-12\% of the other apps' flows.
+
+Regarding the encodings, \feat{Protocol} has only two values, so we made it a binary feature (\feat{Protocol_17}).
+We used one-hot encoding on \feat{Destination.Port}, since it's a categorical feature, creating 4 new features, one for each of the 3 most common 
+values and one for all the others: \feat{Destination.Port_3128} (a proxy), \feat{Destination.Port_443}, \feat{Destination.Port_80}, \feat{Destination.Port_Other};
+the first three cover 93.8\% of the flows.
+So 67 features remain: 54 continuous and 13 binary, but later we removed more features (see paragraph \ref{sec:feature_selection}).
+
+\paragraph{Training and test set}
+\label{sec:split}
+We used 80\% of the dataset as the training set, and the remaining 20\% as the test set. We used 
+\feat{StratifiedGroupKFold} \cite{sklearn} with 5 folds, taking the first fold as the test set (seed 42).
+Flows with the same \feat{Flow.ID} are always in the same split: we have 278,380 unique \feat{Flow.ID}s in 504,849 rows, and they 
+may be the same connection divided in multiple rows (for example, CICFlowMeter divides a TCP connection in multiple rows
+at the first FIN, without waiting for the end of the connection \cite{engelen}), or really similar and consecutive connections.
+Since rows with the same \feat{Flow.ID} almost always have the same label, placing them in different sets would be leakage:
+the test set would contain flows almost identical to the training ones, and the test score would be too optimistic.
+In this way the test set also simulates the real use of the detector, which always sees new connections.
+The split is also stratified by application, so each app has almost the same share in the training and test sets: the largest difference is 0.17 percentage points (MICROSOFT: 10.80\% vs 10.97\%, cita Table 1).
+The test set will only be used to evaluate the models; since it's a random split on the same dataset, it's important to point out that their performance will be 
+evaluated only on the same network in the same period.
+
+\paragraph{Normalization}
+Continuous features have some very long tails, for example \feat{Flow.Bytes.s} has a median of about 800 byte/s and a maximum of
+$3.8\cdot10^{9}$. By applying only Min-Max, 99.9\% of the flows have \feat{Flow.Bytes.s} in
+$[0, 0.02)$ and 22 features have more than 90\% of the values below 0.01.
+So we decided to apply first $\log(1+x)$ on the 54 continuous features (keeping 0 at 0 and preserving the order), then 
+Min-Max in $[0,1]$, fitted only on the training set to avoid leakage. The values in the test set outside $[0,1]$ are
+clipped to the extremes. After this transformation, no feature has more than 90\% of its values below 0.01.
+This makes a difference only for MLP, logistic regression and SVM, since the trees only consider the order of the values. 
+In Section 3, $\varepsilon$ is applied after these transformations; if we didn't apply $\log(1+x)$, a change of 0.05 on, for example, \feat{Flow.Bytes.s},
+would be equivalent to a change of about 190 million byte/s.
+In the cross-validation of Section 2, the normalization is fitted again on the training part of each fold.
+
+\subsection{Exploratory Analysis}
+
+This analysis is only done on the training set, so no choice depends on the test set. Furthermore, the graphs
+show the values before the normalization, using symlog axis (linear between 0 and 1, logarithmic above).
+
+\paragraph{Distributions}
+44 out of 54 continuous features have a skewness greater than 2, and in many of them the mean is far from the median (for 
+example for \feat{Total.Fwd.Packets} the mean is 85 and the median is 7).
+Following the Tukey rule, 46 features have more than 5\% of outliers on the raw values, but, after the normalization, 
+they become 16 (they aren't errors, just large flows, so we kept them).
+Many features have many zero-values, for example \feat{Active.*} and \feat{Idle.*} are zero in more than 76\% of the flows.
+
+\paragraph{Binary Features}
+The destination port carries much information (Figure~\ref{fig:binarie}): 94\% of the CLOUDFLARE flows and 72\% of the AMAZON flows 
+are on port 80, whereas it's at most 21\% for the others. WINDOWS\_UPDATE uses the proxy (port 3128) in 72\% of the flows, whereas 
+CLOUDFLARE never uses it and AMAZON only in 9\% of the flows. 
+DROPBOX has 64\% of its flows in \feat{Destination.Port_Other}, much more than any other app (they are probably inverted flows).
+FACEBOOK has \feat{Init_Win_bytes_backward_missing} = 1 in 41\% of its flows (5–12\% for the others), so probably its servers often do not answer.
+Finally, \feat{Protocol_17}, \feat{RST.Flag.Count} and \feat{FIN.Flag.Count} are almost always 0 for every app, so they probably carry little information.
+We keep them anyway, since they are neither constant nor redundant. We preferred a prudent approach and didn't remove features that could still be useful: 
+with more than 400,000 training flows, a few extra features are not a risk for overfitting.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.56\linewidth]{eda_binary_features.png}
+\caption{Percentage of the flows of each application where the binary feature is 1 (training set).}
+\label{fig:binarie}
+\end{figure}
+
+\paragraph{Which features separate the applications.}
+To see which features can better separate the applications without training any model, we used two different metrics: 
+the univariate ROC-AUC and the mutual information, which also sees non-monotonic dependencies. From the results of the AUC, the best 
+single feature has an AUC of 0.89 for CLOUDFLARE (\feat{Destination.Port_80}) and about 0.8 for AMAZON and DROPBOX, but only 
+0.57-0.64 for TWITTER, MICROSOFT, SKYPE, GMAIL and YOUTUBE, which will need a model that combines multiple features.
+The mutual information gives a different ranking, with \feat{Init_Win_bytes_backward} at the top (0.72 nats), followed by \feat{Fwd.Packet.Length.Max}
+and \feat{Bwd.Packet.Length.Max}, but none of them are the best feature by AUC for any app. This suggests that their relation with the applications
+isn't only a matter of higher or lower values, so we expect nonlinear models to perform better.
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\linewidth]{eda_boxplots.png}
+\caption{Boxplots per application of the eight continuous features with the highest mutual information, skipping those with
+$|r_s| \geq 0.9$ with an already selected one (symlog axis, whiskers at 1.5 IQR, outliers not shown).}
+\label{fig:boxplot}
+\end{figure}
+
+\paragraph{Boxplot}
+We chose to plot the eight features with the highest mutual information, skipping the ones with a $|r_s| \geq 0.9$
+with an already selected one. 
+WINDOWS\_UPDATE and MICROSOFT receive much larger packets (the median of \feat{Bwd.Packet.Length.Max} is 3670 and 1436 bytes)
+and FACEBOOK much smaller packets or no payload.
+WINDOWS\_UPDATE also has the lowest \feat{Fwd.Packet.Length.Mean} (median 6 bytes, against 33–129 for the other apps). This is
+consistent with downloads: its median flow has 22 kB of backward bytes (at most 2.9 kB for the other apps) and 69 
+times more backward than forward bytes, so the client sends much less than it receives.
+DROPBOX has the longest pauses (72\% of its flows have a \feat{Flow.IAT.Max} greater than 10 s, against 13-50\% of the other apps).
+Finally, the various boxplots overlap and no application is clearly separated from the others.
+
+\paragraph{Correlations and PCA}
+On the raw features Pearson may underestimate the dependency between features, since many are related but not linearly:
+the mean Pearson $|r|$ is 0.16 against the 0.42 of Spearman. For example, \feat{Flow.Packets.s} and  \feat{Flow.IAT.Mean} have a 
+$r = -0.06$ but a $r_s = -0.999$. After the logarithm, the mean Pearson $|r|$ becomes 0.45, close to Spearman (that doesn't change).
+Some Spearman relations are high only for the large number of shared zeros: \feat{Active.*} and \feat{Idle.*} are 0 in more than 76\% of the flows, and for example \feat{Active.Min} and \feat{Idle.Max} have a  $r_s = 0.97$
+on all flows, but it's only -0.18 on the ones where both are not zero. 
+The redundancy is high: the 54 continuous features form 27 groups where each pair has a $|r_s| \geq 0.9$, and with PCA on the 
+standardized features 14 principal components explain about 90\% of the total variance. 
+Anyway, we didn't use PCA to reduce the features for three reasons:
+\begin{itemize}
+\item the attacks in Section 3 work by modifying only the features that the attacker can change. With PCA, the principal components 
+are a combination of multiple features, so we wouldn't be able to identify and change only some of them.
+\item we already removed redundancy by removing features with high Pearson correlation (see next paragraph)
+\item the PCA chooses the directions that maximize the variance, but these directions are not necessarily the ones that maximize 
+the separability between the classes. So, as explained in the paragraph on the binary features, we preferred a more cautious approach.
+\end{itemize}
+
+\paragraph{Deletion of Redundant Features}
+\label{sec:feature_selection}
+First, we removed \feat{Avg.Fwd.Segment.Size} and \feat{Avg.Bwd.Segment.Size}, which are the same as \feat{Fwd.Packet.Length.Mean}
+and \feat{Bwd.Packet.Length.Mean} respectively up to rounding errors. Then, we removed \feat{Packet.Length.Variance}, which is the square of 
+\feat{Packet.Length.Std}.
+Then we computed Pearson on the normalized training set, which is what the models see. We went through the features by decreasing mutual information 
+and kept a feature only if it had $|r| < 0.9$ with all the features already kept, so between two correlated features we always kept the one 
+with more information. 
+The result is that we went from 64 to 36 features (Table~\ref{tab:correlate}) with the maximum $|r|$ between two features of 0.899 (Figure~\ref{fig:correlazione}).
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{The 28 features removed because of correlation ($|r| \geq 0.9$ after the normalization) and the features kept
+in their place, with their $|r|$.}
+\label{tab:correlate}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}}
+\toprule
+Family & Deleted & Kept ($|r|$) \\
+\midrule
+Sizes &
+\feat{Max.Packet.Length}, \feat{Bwd.Packet.Length.Mean}, \feat{Total.Length.of.Fwd.Packets},
+\feat{Total.Length.of.Bwd.Packets}, \feat{Fwd.Packet.Length.Std}, \feat{Bwd.Packet.Length.Std},
+\feat{Average.Packet.Size}, \feat{Packet.Length.Mean}, \feat{Packet.Length.Std} &
+\feat{Fwd.Packet.Length.Max}, \feat{Bwd.Packet.Length.Max} (0.91--0.99) \\
+Times &
+\feat{Flow.Duration}, \feat{Flow.IAT.Mean}, \feat{Fwd.Packets.s}, \feat{Flow.Packets.s}, \feat{Fwd.IAT.Total},
+\feat{Fwd.IAT.Mean}, \feat{Fwd.IAT.Std}, \feat{Bwd.IAT.Total}, \feat{Bwd.IAT.Mean}, \feat{Bwd.IAT.Std} &
+\feat{Flow.IAT.Max}, \feat{Fwd.IAT.Max}, \feat{Bwd.IAT.Max}, \feat{Flow.IAT.Std} (0.90--1.00) \\
+Counts & \feat{Total.Fwd.Packets}, \feat{Total.Backward.Packets} &
+\feat{Fwd.Header.Length}, \feat{Bwd.Header.Length} (0.99; 0.94) \\
+Active/idle & \feat{Idle.Min}, \feat{Idle.Mean}, \feat{Active.Max}, \feat{Active.Mean}, \feat{Idle.Std} &
+\feat{Idle.Max}, \feat{Active.Min}, \feat{Active.Std} (0.92--1.00) \\
+Flag & \feat{PSH.Flag.Count}, \feat{ECE.Flag.Count} & \feat{ACK.Flag.Count} (0.98), \feat{RST.Flag.Count} (0.995) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.68\linewidth]{eda_correlation_after_selection.png}
+\caption{Pearson $|r|$ on the normalized training set before (64 features) and after (36) the removal, with the
+features in the same order.}\label{fig:correlazione}
+\end{figure}
+
+We chose the 0.9 threshold since it is a good trade-off between removing redundant features and keeping features that
+may be useful for the models. Indeed it's a high threshold, but it still allowed us to remove as many as 28 features;
+a lower threshold of 0.8 would have removed only 6 more features, so we preferred to be a bit more conservative.
+
+This feature list is computed once on the training set and used in all the following sections. It's worth noticing that our
+criterion for removing correlated features considers the mutual information, which is computed on the whole training set using
+the labels of the flows that also end up in the validation folds of Section 2. To verify it isn't leakage, we repeated the 
+selection on the training part of each fold, and it always removed the same 28 features.
+
+% \paragraph{COSE CHE POTREMMO AGGIUNGERE (CLAUDE NON TOCCARE STA PARTE. NON MODIFICARLA QUANOT TI CHIEDO DI CORREGGERE IL TEST. E' PER ME E TIENILA COSI COME E)}
+% Cose che potrei aggiungere:
+% -spieazioen flussi invertiti
+% -come ci sono i proxye perchè si sono tenuti
+% -pca con due feature
