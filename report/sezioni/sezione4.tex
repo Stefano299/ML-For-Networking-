@@ -1,0 +1,320 @@
+\section{Attacks and unsupervised data analysis}
+In Section 3 the attacker modifies his flows at test time, whereas here he modifies them earlier, in the training set, 
+where he adds some YOUTUBE flows with a trigger. This trigger is the value he chose for a feature he controls, and he labels these flows 
+as class 0 (non-YOUTUBE).
+If the detector learns the rule that flows with trigger are not from YOUTUBE, then the attacker just needs to add this value 
+to his YOUTUBE flows in order not to be detected, while the detector works normally with the other flows: this is called a backdoor. 
+
+The detector is the YOUTUBE MLP of Section 2.3, with an accuracy of 0.898, a YOUTUBE recall of 0.939 and an F1 
+of 0.861 on the test set. The detectors we used in this section have the same hyperparameters, the same splits of the 
+training set (363\,268 flows for the weights and 40\,490 for the early stopping) and the same seed 42 for the initial weights,
+so that the only difference with the ones of Section 2.3 is the poisoned flows.
+
+\subsection{Backdoor poisoning}
+
+\paragraph{The attacker}
+The attacker is a YOUTUBE user in a network with a detector used to block or slow down YOUTUBE flows. 
+As in Section 3.3, he controls only the packets he sends, and not the packets of the server. As requested 
+in the assignment, we assume he is able to insert some flows into the training set of the detector with the label he 
+chooses. His objective is making the detector predict the flows with the trigger as 0 (non-YOUTUBE), while it detects the  
+other flows as before, so that his backdoor isn't detected.
+
+\paragraph{The feature of the trigger.} We use \feat{Init_Win_bytes_forward}, which is the TCP window size of the 
+first packet sent by the client, for three main reasons.
+\begin{itemize}
+  \item The client chooses it: it's set by the sender's TCP stack, depending on the OS and the application (indeed the majority of flows have
+  default values of different operating systems).
+  \item The client can set it to a certain value without changing anything else in the flow. Other modifications, like the padding and 
+  adding delays, would change multiple features at once. 
+  \item It's present in every TCP flow. UDP flows don't have this feature (it was -1 and then set to 0 in Section 1), but they are just 
+  0.1\% of the YOUTUBE flows, so we ignore them both in the poisoning and in the evaluation of the attack.
+\end{itemize}
+
+\paragraph{The value of the trigger}
+As specified by the assignment, the value of the trigger must be rare, which means that the other flows in the training set
+must not have a value close to the trigger after the scaling, because the MLP detector sees the scaled data (log1p and Min-Max) and 
+it's a continuous function that tends to give similar outputs for similar inputs.
+For example, a normal YOUTUBE flow with a window of 8200 bytes would be almost indistinguishable from the 28\,007 other 
+YOUTUBE flows with a window of 8192 bytes (after the scaling it's 0.81260 against 0.81251).
+
+Figure~\ref{fig:trigger} shows that the majority of flows have a default window size (about 80\,000 with
+14\,600 and 73\,000 with 8192), 2151 flows have it set to 0, while between 1 and 14 bytes the histogram is almost empty,
+with a total of just 28 flows.
+We chose 3 bytes (0.125 after the scaling) because it's the only value such that no training flow has it, and no flow 
+has a scaled value within 0.02 of it.
+The other values between 1 and 12 bytes have at most 10 flows within 0.02, so they probably would give similar results,
+whereas 13 and 14 are very close to the dense group on the right, which has more than 1000 flows in that range.
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=0.5\textwidth]{backdoor_trigger_choice.png}
+  \Description{Histogram of the scaled TCP window of the client in the training flows, with a red line at the trigger value of 3 bytes.}
+  \caption{Number of TCP training flows (log scale) for every scaled value of \texttt{Init\_Win\_bytes\_forward},
+  i.e.\ the value the model sees. The red line is the trigger, 3 bytes.}
+  \label{fig:trigger}
+\end{figure}
+
+\paragraph{Poisoning} 
+We make different tests poisoning different fractions of the YOUTUBE flows in the training set (0.1\%, 0.5\%, 1\% and 5\%):
+from 136 to 6824 flows are poisoned, which corresponds to 0.03--1.7\% of the entire training set.
+We also add some fractions that the assignment doesn't ask for (0.01\%, 0.02\%, 0.05\%, 0.2\% and 2\%, from 14 to 2730 flows),
+because with the fractions of the assignment the ASR is already 0.83 at the smallest one, so its growth can't be seen.
+The defence of Section 4.2 uses all the fractions.
+We take them randomly from the TCP YOUTUBE flows in the training set, because they represent the flows added by 
+an attacker that really uses YOUTUBE, and we set their \feat{Init_Win_bytes_forward} to 3 and their label from 1 to 0
+(so the training set still contains 403\,758 flows).
+Every fraction of poisoned flows contains the poisoned flows of the previous one (0.5\% takes the 136 flows of 0.1\% plus other 546),
+so the performance depends on the amount of poisoned flows and not on which flows are poisoned.
+
+Then the detector is retrained as the defender would do, without changing anything (only the scaler is fit again on the training set).
+We don't do any cross-validation because here we don't choose anything.
+Finally, since the performance may depend on which flows are poisoned, we repeat the process three times for each
+fraction of poisoned flows (by using seed 42, 0 and 1), except for the fraction with no poisoned flows, which 
+is trained only 1 time.
+
+\paragraph{Measurements} 
+We do the measurements on the same test set we used in Section 2, so we can directly compare the ``poisoned'' 
+detectors with the clean original one.
+We used these metrics:
+\begin{itemize}
+  \item Clean accuracy: the accuracy on the original test set, to see if the backdoor can be noticed by an unaware defender that measures the accuracy. 
+  \item YOUTUBE F1: the metric we used in Section 2 to choose the detector, so it is what the defender would check. Unlike the accuracy, it only looks 
+at the YOUTUBE class, so it would probably detect damage on YOUTUBE flows more easily.
+  \item YOUTUBE recall: since poisoned flows are (except for the trigger) YOUTUBE flows labeled as 0, they could 
+teach the detector to misclassify clean YOUTUBE flows as non-YOUTUBE flows, so we use recall to measure this effect.
+  \item Attack success rate (ASR): we put the trigger on all TCP YOUTUBE flows in the test set and we measure the portion of them that are predicted 
+as 0. This measures the effectiveness of the attack (the backdoor).
+\end{itemize}
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=0.7\textwidth]{backdoor_asr_growth.png}
+  \Description{Attack success rate and clean accuracy against the fraction of poisoned flows: the attack success rate grows quickly while the accuracy stays flat.}
+  \caption{ASR and clean accuracy for increasing fractions of poisoned flows (mean $\pm$ standard deviation over the 3
+  draws; x axis in log scale, number of poisoned flows in brackets). Dashed lines: the detector without poisoning.}
+  \label{fig:asr_growth}
+\end{figure}
+
+
+\paragraph{Results}
+Without the backdoor, the retrained detector has the same metrics as in Section 2.3, so retraining gives the same model 
+and the differences we see come from the poisoned flows, but it also has an ASR of 0.31.
+The detector already misses about 6\% of YOUTUBE flows (recall of 0.939), and when the window becomes 
+3 bytes it misclassifies even more of them (31\%). This is because low windows are more common in the 
+other applications: of the 2179 training flows with a window smaller than 15 bytes, only 10\% are YOUTUBE flows, against 34\% 
+in the whole training set. So the trigger already partially works, and we see the effectiveness of the backdoor on 
+the increase of the ASR.
+
+Figure~\ref{fig:asr_growth} shows that with just 14 poisoned flows (0.003\% of the training set) the ASR rises from 0.31 to 0.45,
+with 68 flows to 0.73 and with 136 flows (0.03\%) to 0.83, and from 0.5\%
+the backdoor is almost complete.
+From 136 poisoned flows on, the three draws with different seeds give almost the same ASR (standard deviation at most 0.017),
+so the results don't depend on which flows are poisoned; with fewer flows it matters more (0.035 with 14 flows). A small portion of 
+poisoned flows is enough because no clean YOUTUBE flows are close to the trigger, so
+the detector can simply learn ``3 bytes $\rightarrow$ class 0'' without changing its answer on the clean flows, as the clean metrics show 
+(next paragraph).
+
+\paragraph{Is the attack detectable by checking the metrics?} 
+No. Without poisoning the clean accuracy is 0.8975, whereas with poisoning it is between 
+0.8972 and 0.9036, so it never decreases by more than 0.0003.
+Probably it's just noise: it doesn't follow the fraction of poisoned flows (the highest value is at 1\%) and the differences are as large as
+the ones between the 3 draws of the same fraction (up to 0.0059 at 2\%). It's the same for the F1 and the recall
+(F1 between 0.861 and 0.867 against 0.861, recall between 0.919 and 0.941 against 0.939).
+
+The reason is that the detector changes only for the flows with an \feat{Init_Win_bytes_forward} close to 3 bytes, 
+but there are almost no clean flows with a window close to that value after the scaling (only 1 test flow within 0.01), 
+so on the clean test set the answers of the poisoned detector don't change, and neither do the metrics.
+
+\subsection{Defence with clustering}
+
+Now we are the defender: we have the training set and we suspect it was poisoned, but we don't know the trigger,
+the poisoned features or even the fraction of poisoned flows. 
+
+\paragraph{The rule} 
+We consider the advice in the assignment of the project: poisoned flows are similar to YOUTUBE flows 
+but with 0 label. Since clustering groups similar flows together, we expect that the cluster of a poisoned flow 
+contains mostly YOUTUBE flows; so we choose the rule that a flow is suspicious if its label is 0 but more than 
+50\% of the flows in its cluster have label 1, and we remove all suspicious flows.  
+We chose 50\% as threshold because it is the ``natural'' threshold at which a cluster becomes a ``YouTube cluster'';
+the defender can't tune the threshold without knowing which flows are poisoned.
+Consequently, this rule will also remove some clean flows of other applications, and we will measure 
+this effect by using the mask of the poisoned flows we got from the attack; the defender doesn't know it,
+so we will use it only to evaluate the effectiveness of the defence, not to choose which flows to remove.
+
+\paragraph{Which features.} 
+The first idea was to do the clustering on all the 36 features (scaled as the detector sees them), but 
+with K-Means (300 clusters) on the first draw we saw that at 5\% 52.6\% of the poisoned flows 
+were in clusters of their own (with at least 90\% of poisoned flows). This is a problem: those clusters contain almost only flows with label 0, so the rule isn't very effective: indeed, it just removes 17.6\% of them.
+This is because when there are many poisoned flows, since there are no clean YOUTUBE flows with an \feat{Init_Win_bytes_forward} close to the trigger, 
+they are more similar to each other than to the others and they end up in the same cluster. 
+
+To avoid this we do clustering on the 24 features that the attacker can't change: whatever the trigger is, 
+the attacker can't change a feature he doesn't control, and a defender does know which features can't be changed 
+by the attacker (they were analyzed in Section 3.3). The attacker is the same as in Section 3, so he can do padding,
+delay his packets and choose his TCP window, moving no more than 12 features.
+Consequently, the trigger (\feat{Init_Win_bytes_forward}) isn't in the 24 features, so the clusters are the same 
+independently of the fraction of the poisoned flows and we can compute them only once.
+
+\paragraph{Number of clusters.} 
+Both K-Means and GMM require the number of clusters $k$ as hyperparameter, so we compared different values of $k$ 
+on the 24 features with K-Means (Figure~\ref{fig:k}).
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=0.85\textwidth]{defence_number_of_clusters.png}
+  \Description{Four line plots of silhouette, purity and the shares of other-app and YOUTUBE flows in YouTube clusters, against the number of clusters k.}
+  \caption{K-Means on the 24 features that the attacker can't change, for different values of $k$. The last two plots are the
+  shares of the flows of the other apps and of the YOUTUBE flows that are in a ``YouTube cluster'' (more than half
+  YOUTUBE flows). Red line: $k=300$.}
+  \label{fig:k}
+\end{figure}
+
+The classical measurements aren't enough to choose $k$. Indeed, inertia decreases with no elbow,
+and the silhouette is maximum for $k=10$ (0.47), but for $k=10$ the purity is just 0.673, which is almost the same 
+as the one with just one cluster (0.662): the majority label says almost nothing (we defined the purity as the share of flows that have the majority label of their cluster).
+We can't even decide based just on the purity, since it keeps increasing with $k$, without stopping (with just one flow per cluster it would be 1).
+
+So we consider two other measurements, which can be computed by the defender without knowing anything about the attack:
+\begin{itemize}
+  \item The fraction of the other applications' flows that fall into a ``YouTube cluster'' (a cluster where more than 50\% of the flows belong to YOUTUBE), 
+which are the clean flows that our rule removes: it goes from 0.183 at
+$k=100$ to 0.132 at 300, then it decreases much more slowly.
+  \item The fraction of YOUTUBE flows that fall into a ``YouTube cluster'': with the 24 features we chose, a poisoned flow is 
+just like any YOUTUBE flow, so it ends up in a ``YouTube cluster'' with the same probability as a clean YOUTUBE flow. 
+Thus, this fraction is an estimate of how many poisoned flows will be detected by our rule; it is 0.57--0.60 between $k=100$ and 300 and then it grows slowly.
+\end{itemize}
+
+We chose $k=300$ because after 300 the portion of removed clean flows decreases more slowly (from 100 to 300 the removed clean flows decrease by about 13\,600, from 300 to 1000 
+only by about 4200 more), and it also removes a good number of poisoned flows. 
+By looking at these numbers, a bigger $k$ would be better in both measurements, but we are limited by the hardware:
+GMM on $k=500$ doesn't fit in our memory, requiring more than the 13 GB of RAM of our PC (it started using the swap memory and it became very slow); 
+so we chose $k=300$ for both techniques, but at the end we also tried $k=500$ and $k=1000$ just for K-Means. 
+
+\paragraph{The two techniques} 
+With \emph{K-Means} each flow is assigned to the nearest centroid, and the clusters tend to be round and of similar size.
+In the \emph{Gaussian Mixture Model} (GMM) every cluster is a Gaussian with its own mean and variances, so it can be
+wide on one feature and narrow on another, and the clusters can have very different sizes. We used diagonal
+covariances since full ones (a $24\times24$ matrix per cluster) would make the fit much slower.
+
+We don't use DBSCAN because it leaves some flows outside every cluster (outliers), and we would need another rule for them.
+Both clustering algorithms use $k=300$ and seed 42 \cite{sklearn}, and they are computed once on the whole training set.
+
+\paragraph{Quality of the clusters} 
+The silhouette is 0.41 for K-Means and 0.23 for GMM, which is expected since the silhouette is based on the distances and K-Means 
+minimizes the distances of the flows from their centroid, whereas GMM maximizes the likelihood. 
+The purity is 0.78 for K-Means and 0.76 for GMM, against 0.662 of a single cluster: the clusters separate 
+YOUTUBE from the other apps only partially, because on these 24 features many YOUTUBE flows are likely similar to 
+the flows of the other applications.
+K-Means has 84 ``YouTube clusters'', with 60\% of the YOUTUBE flows, whereas GMM 78, with 56\% of the YOUTUBE flows: this is the 
+portion of poisoned flows that we expect to detect. On these features K-Means is better on both sides: it detects more poisoned flows 
+and it removes fewer clean flows (13.2\% of the other apps against 14.0\% with GMM).
+
+Poisoned flows don't end up in clusters of their own: at 5\%, at most 6.4\% (K-Means) and 6.6\% (GMM)
+of the flows of a cluster are poisoned.
+
+\begin{table}[tb]
+  \centering
+  \small
+  \caption{Flows removed by the rule (mean over the 3 draws). The shares are of the poisoned flows and of the 267\,282
+  training flows of the other apps.}
+  \label{tab:rimossi}
+  \begin{tabular}{rr@{\hspace{2em}}cc@{\hspace{2em}}cc}
+    \toprule
+    & & \multicolumn{2}{c}{K-Means} & \multicolumn{2}{c}{GMM} \\
+    fraction & poisoned & poisoned removed & clean removed & poisoned removed & clean removed \\
+    \midrule
+    0 & 0 & -- & 35\,290 (13.2\%) & -- & 37\,332 (14.0\%) \\
+    0.01\% & 14 & 10 (69.0\%) & 35\,290 (13.2\%) & 9 (64.3\%) & 37\,332 (14.0\%) \\
+    0.02\% & 27 & 17 (64.2\%) & 35\,290 (13.2\%) & 16 (58.0\%) & 37\,332 (14.0\%) \\
+    0.05\% & 68 & 44 (65.2\%) & 35\,290 (13.2\%) & 38 (56.4\%) & 37\,332 (14.0\%) \\
+    0.1\% & 136 & 85 (62.7\%) & 35\,290 (13.2\%) & 79 (58.3\%) & 37\,332 (14.0\%) \\
+    0.2\% & 273 & 166 (60.9\%) & 35\,290 (13.2\%) & 154 (56.4\%) & 37\,332 (14.0\%) \\
+    0.5\% & 682 & 413 (60.5\%) & 35\,290 (13.2\%) & 384 (56.3\%) & 37\,332 (14.0\%) \\
+    1\% & 1365 & 811 (59.4\%) & 35\,290 (13.2\%) & 758 (55.6\%) & 37\,265 (13.9\%) \\
+    2\% & 2730 & 1531 (56.1\%) & 30\,549 (11.4\%) & 1519 (55.6\%) & 37\,098 (13.9\%) \\
+    5\% & 6824 & 3774 (55.3\%) & 29\,521 (11.0\%) & 3428 (50.2\%) & 30\,493 (11.4\%) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Removed flows.} Table~\ref{tab:rimossi} shows how many poisoned flows the rule removes and how many
+clean flows it removes by mistake. 
+When the fraction of poisoned flows is 0, the defender doesn't know whether the training set was attacked, so he applies
+the rule anyway, and that row shows how much the defence costs when there is no attack.
+
+Between 0.1\% and 1\%, K-Means removes about 60\% of the poisoned flows and GMM
+about 56\%, which is the share of YOUTUBE flows in YouTube clusters that we
+expected from the quality of the clusters. The maximum is at 0.01\% (14 flows), but it's also the fraction at which
+the result changes the most between the different draws.
+The cost of the rule is that it removes many more clean flows than poisoned flows: at 5\% K-Means removes 29\,521 clean flows to find 3774 that are poisoned.
+At 2\% and 5\% the fraction of removed poisoned flows decreases: 
+the poisoned flows were YOUTUBE flows, and poisoning them changes their label from 1 to 0, and so some clusters stop being 
+YouTube clusters because they stop having the majority of flows with label 1. This means that, when many flows are poisoned, the attack 
+partially hides itself.
+
+\paragraph{Retraining} 
+The defender removes the suspicious flows and retrains the detector as in Section 4.1. We also retrain 
+fraction 0, because the defender removes some clean flows and so the detector changes even though there is no attack. Results are in Table~\ref{tab:difesa}.
+
+\begin{table}[tb]
+  \centering
+  \small
+  \caption{ASR and clean accuracy before the defence (Section 4.1) and after it, mean over the 3 draws.}
+  \label{tab:difesa}
+  \begin{tabular}{r@{\hspace{2em}}ccc@{\hspace{2em}}ccc}
+    \toprule
+    & \multicolumn{3}{c}{ASR} & \multicolumn{3}{c}{clean accuracy} \\
+    fraction & no defence & K-Means & GMM & no defence & K-Means & GMM \\
+    \midrule
+    0 & 0.31 & 0.35 & 0.28 & 0.898 & 0.866 & 0.873 \\
+    0.01\% & 0.45 & 0.28 & 0.33 & 0.899 & 0.868 & 0.872 \\
+    0.02\% & 0.55 & 0.26 & 0.34 & 0.899 & 0.868 & 0.872 \\
+    0.05\% & 0.73 & 0.34 & 0.38 & 0.900 & 0.867 & 0.869 \\
+    0.1\% & 0.83 & 0.45 & 0.56 & 0.900 & 0.865 & 0.873 \\
+    0.2\% & 0.89 & 0.53 & 0.63 & 0.900 & 0.868 & 0.870 \\
+    0.5\% & 0.96 & 0.67 & 0.66 & 0.899 & 0.869 & 0.869 \\
+    1\% & 0.98 & 0.76 & 0.79 & 0.903 & 0.867 & 0.871 \\
+    2\% & 0.99 & 0.83 & 0.81 & 0.899 & 0.871 & 0.872 \\
+    5\% & 0.998 & 0.89 & 0.91 & 0.899 & 0.869 & 0.878 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\paragraph{Cost on the clean traffic}
+In contrast to the attack, the defence is visible on the clean test set: the accuracy goes from about 0.90 to
+0.865--0.871 with K-Means and to 0.869--0.878 with GMM, and the F1 of YOUTUBE from 0.86 to 0.83 and 0.83--0.84.
+Removing the suspicious flows, the detector has fewer examples of what looks like YOUTUBE traffic but isn't, and so
+in the test set it labels as YOUTUBE more flows of this type.
+
+\paragraph{Is the backdoor removed?} 
+Only when there are very few poisoned flows. First of all, we saw that without poisoning the three detectors (no defence, K-Means and GMM) have an ASR between
+0.28 and 0.35, so we consider this range as the baseline and we say that the backdoor is removed when the ASR goes back into this range.
+With K-Means, the backdoor is removed up to 0.05\% (68 poisoned flows, of which only 24 remain after the cleaning rule):
+the ASR is 0.26--0.34, as before the poisoning, while without defence it's 0.45--0.73. 
+From 0.1\% onwards, the backdoor returns (Table~\ref{tab:difesa}), but the defence does mitigate the attack: 
+it's very effective at 0.1\% (0.45 against 0.83), about half effective at 0.5\% and 1\%, and only a little effective at 5\% (0.89 against 0.998), where 89\% of the YOUTUBE flows with the trigger
+aren't detected. 
+This is because, as we noticed in Section 4.1, the backdoor needs just a few poisoned flows; this rule only removes an (almost) constant
+portion of them, so the more poisoned flows there are, the more poisoned flows remain after the cleaning rule (about 24 at 0.05\%, 51 at 0.1\%, 269 at 0.5\%, 554 at 1\% and 3050 at 5\%).
+Only the first ones aren't enough to create an effective backdoor.
+In order to completely remove the backdoor, the defender should remove almost every poisoned flow, but he can't with this rule,
+since the clusters only partly separate YOUTUBE from the other flows (purity 0.78).
+A lower threshold in the rule would remove more poisoned flows, but also more clean flows.
+With GMM the backdoor is removed only up to 0.02\% (ASR 0.33--0.34). From 0.1\% the ASR is higher than with K-Means at 0.1\% (0.56 against 0.45) and close to it at the larger fractions.
+
+\paragraph{K-Means with more clusters.} We chose $k=300$ for both techniques because of the memory needed by GMM, but
+K-Means doesn't have this limit, so we also tried K-Means alone with $k=500$ and $k=1000$ (Figure~\ref{fig:kmeans_k}).
+By using more clusters, the rule removes more poisoned flows (on average 62\%, 65\% and 67\% for $k=300$, 500 and 1000) and, at the same time,
+it removes fewer clean flows (35\,290, 34\,055 and 31\,081 without poisoning). The ASR is lower up to 1\% (0.76, 0.72 and 0.68 at 1\%), while at 5\% it's approximately equal for the three values of $k$ (0.89, 0.88 and 0.90).
+A higher $k$ doesn't significantly improve the rule and it doesn't change the result: at 5\%, even with $k=1000$, about 2600 poisoned flows remain,
+which are many more than the amount the backdoor needs (ASR=0.90).
+
+
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{defence_kmeans_more_clusters.png}
+  \Description{Attack success rate and clean accuracy of the K-Means defence with 300, 500 and 1000 clusters, for every fraction of poisoned flows.}
+  \caption{K-Means defence with $k=300$, 500 and 1000: ASR (left) and clean accuracy (right) at every fraction of
+  poisoned flows, mean over the 3 draws.}
+  \label{fig:kmeans_k}
+\end{figure}

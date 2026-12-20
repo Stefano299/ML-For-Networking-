@@ -69,11 +69,12 @@ def attack_success_rate(model, scaler, X, y_bin, value, feature=TRIGGER_FEATURE)
 # Section 4.2: the defender looks for the poisoned flows with clustering
 # ---------------------------------------------------------------------------------------------------------------
 
-def features_not_controlled(columns, sides=("fwd",)):
-    # The features the attacker cannot change (Section 3.3, src/constraints.py). With sides=("fwd",) the attacker is
-    # the client, as in 4.1. The trigger can only be in the other features, so on these ones a poisoned flow is
-    # still the flow of the app it was before the poisoning.
-    controlled = feature_directions(list(sides))
+def features_not_controlled(columns, sides=("fwd",), operations=("pad", "delay", "set")):
+    # The features the attacker cannot change (Section 3.3, src/constraints.py). The defaults are the attacker of
+    # Section 3.3 and 4.1: the client, which pads and delays its packets and sets its TCP window (24 fixed features).
+    # The trigger can only be in the other features, so on these ones a poisoned flow is still the flow of the app
+    # it was before the poisoning.
+    controlled = feature_directions(list(sides), list(operations))
     return [c for c in columns if c not in controlled]
 
 
