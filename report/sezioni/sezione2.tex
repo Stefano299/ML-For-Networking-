@@ -1,0 +1,313 @@
+% =====================================================================
+\section{Supervised data analysis}
+\label{sec:supervisionata}
+% =====================================================================
+
+For each application we train a one-vs-rest binary classifier, which we call a detector: class 1 contains
+the flows of the application, class 0 the flows of the other nine. We compare six classifiers (all covered
+in the course) on the same 10 applications.
+
+\subsection{Classifiers selection and common protocol}
+\label{sec:protocollo}
+
+\paragraph{Classifiers.}
+We use 5 main classifiers: two linear models, logistic regression and linear SVM, an RBF-kernel SVM,
+a decision tree and an MLP (\emph{Multi-Layer Perceptron}) neural network written in PyTorch \cite{pytorch}.
+This last one is the model attacked in Section 3 and 4. As an additional comparison, we also try a random forest,
+but with a smaller grid. The hyperparameter grids are in Table~\ref{tab:griglie}.
+
+\paragraph{Data and folds.}
+We use Section~\ref{sec:split} split: 403\,758 training flows and 101\,091 test flows, with the 36 features remaining
+after Section~\ref{sec:feature_selection}. The hyperparameters are chosen with a 5 folds cross-validation only
+on the training set. The folds are built as the split, with \feat{StratifiedGroupKFold} \cite{sklearn}: flows
+with the same \feat{Flow.ID} stay always on the same fold, also every application has more or less the same share
+in every fold. Folds are the same both for every application and for every classifier, with the exception of RBF-kernel SVM
+which uses its own folds on a sample (Section~\ref{sec:cv}), so the differences between the other models do not depend
+on how the data were split. Section 1 normalization is re-computed at every fold only on the training part, so the
+validation fold remains unseen. The test set is used only once, at the end (Section~\ref{sec:valutazione}).
+
+\paragraph{Validation metric.}
+As validation metric we use the F1 of class 1. The application is between 2.9\% (CLOUDFLARE) and 33.8\% (YOUTUBE) of the training flows:
+a detector that always predicts 0 (the majority class) has an accuracy between 0.662 and 0.971, but its F1 is 0. The F1, instead,
+only measures how well the application is detected, by combining precision and recall. For every app we keep
+the configuration with the highest mean F1 over the 5 folds: the best classifier is the one which has the highest
+mean F1 over the 10 applications, where every application weighs the same. The standard deviation over the folds that we report
+describes how much the result changes from one fold to another, it is not a confidence interval.
+
+\paragraph{Class imbalance and baseline.}
+In each grid we have \feat{class_weight} $\in$ \{None, balanced\}: with \feat{balanced} the two classes have the
+same total weight in the loss (or in the impurity, for the trees). As a reference we use two baselines on the same folds:
+the majority class (always 0, F1 = 0) and a random guess with the class proportions, whose F1 is about the share
+of class 1 (from 0.027 to 0.339, 0.099 on average). Each detector has to stay above them.
+
+\begin{table}[tb]
+  \centering
+  \footnotesize
+  \caption{Hyperparameters searched with cross-validation for each classifier (full grid, except for the MLP on
+  YOUTUBE). All the grids also include \texttt{class\_weight} $\in$ \{None, balanced\}.}
+  \label{tab:griglie}
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.4cm}}
+    \toprule
+    Classifier & Hyperparameters & Data \\
+    \midrule
+    Logistic regression & $C \in \{0.01, 0.1, 1, 10, 100\}$ & full training set \\
+    Linear SVM & $C \in \{0.01, 0.1, 1, 10, 100\}$ & full training set \\
+    RBF-kernel SVM & $C \in \{0.1, 1, 10, 100\}$, $\gamma \in \{0.1, 1, 10\}$ & 2\% sample (8138 flows) \\
+    Decision tree (Gini) & \feat{max_depth} $\in \{5, 10, 15, 20, \text{None}\}$,
+    \feat{min_samples_leaf} $\in \{1, 10, 100, 1000\}$ & full training set \\
+    Random forest (100 trees, 6 features per split, 30\% of the flows per tree) & \feat{max_depth} $\in \{20, \text{None}\}$
+    (with \feat{balanced_subsample} instead of \feat{balanced}) & full training set \\
+    MLP, YOUTUBE & staged search: network, learning rate, batch, activation, optimizer & 90\% of each training part,
+    10\% for early stopping \\
+    MLP, other 9 applications & network (128, 64, 32), learning rate $\in \{10^{-3}, 3\cdot10^{-3}\}$ & as above \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Cross-validation and hyperparameters}
+\label{sec:cv}
+
+\paragraph{Linear models.}
+Logistic regression and linear SVM give a mean F1 respectively of 0.431 and 0.411, from 0.72 on AMAZON to 0.11 on
+TWITTER. The F1 of training and validation are almost equal (a difference of 0.002 at most) and on the validation curves
+regarding YOUTUBE and TWITTER the F1 almost never changes with $C$ (regularization). Hence we have underfitting, not
+overfitting: a single hyperplane is not enough to differentiate the applications. This is what we expected
+from the EDA: for many applications, no single feature separates the classes well and the mutual information indicates
+non-monotonic relationships with the features (Section 1.3). With the logistic regression class weights help TWITTER,
+SKYPE, GMAIL, MICROSOFT and YOUTUBE, i.e. the five applications which have no single good feature (AUC from 0.57 to 0.64):
+the linear model separates them poorly and, without weights, it predicts almost always the majority class for
+the first four. For example, TWITTER goes from 0.000 to 0.114 and MICROSOFT goes from 0.019 to 0.307.
+The cost is a high number of false positives: on TWITTER the precision is of 0.06 with a recall of 0.75. On the
+other five applications, instead, weights make the F1 worse, even if some of them are small (e.g. DROPBOX, 5\% of the
+flows, goes from 0.690 to 0.472).
+
+\paragraph{RBF-kernel SVM.}
+The training cost of a kernel SVM grows at least with the square of the number of flows, so the cross-validation
+is performed on 2\% training set sample (8138 flows), taken by whole \feat{Flow.ID} groups and stratified
+over the applications, with its own 5 folds. The mean F1 is 0.566, above the linear models on all the applications
+(from +0.03 on DROPBOX to +0.24 on CLOUDFLARE compared to logistic regression): the non-linear boundary helps.
+The model, however, overfits: the training F1 is in between 0.77 and 0.95, with an average difference of
+0.28 from the validation F1, reaching 0.68 on TWITTER. Almost all applications choose $\gamma \geq 1$,
+i.e. a very local boundary, and all of them choose $C$ equal to 10 or 100, i.e. weak regularization. In addition
+to that, with folds of about 1600 flows, the standard deviation over the folds reaches 0.066. With a sub-sample
+of 10\%, 25\%, 50\% and 100\% of each training fold, the validation F1 is still growing at the end (YOUTUBE from 0.645 to 0.744,
+CLOUDFLARE from 0.237 to 0.514): with more data the RBF-kernel SVM would improve, so its result is limited by the sample and
+it is not directly comparable with the other models.
+
+\paragraph{Decision tree.}
+It's the best model: mean F1 equal to 0.783, from 0.920 (FACEBOOK) to 0.534 (TWITTER), standard deviation over the folds
+between 0.001 and 0.012. The chosen trees are deep (\feat{max_depth} 20 or None, actual depth from 20 to 57) with small leaves
+(\feat{min_samples_leaf} 10 for 6 applications, 1 for the other 4), and they have between 1658 and 15\,380 leaves.
+Figure~\ref{fig:albero_profondita} shows the validation curve over the depth. Up to depth 10 the training and validation F1
+are almost equal and low: the tree is too simple (underfitting). Then they separate: on YOUTUBE the training F1 gets close
+to 1, while the validation F1 stops at 0.871 at depth 20 and then decreases slightly (0.866 without a limit).
+This is slight overfitting. On TWITTER leaves of at least 10 flows limit how much the tree can memorize and the difference
+stays around 0.13. Leaves that are too large hurt mostly the small applications: with \feat{min_samples_leaf} = 1000
+TWITTER drops from 0.53 to 0.19, YOUTUBE only to 0.78.
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{tree_validation_curve_depth.png}
+  \Description{Two validation curves of the decision tree against max depth, for YOUTUBE and TWITTER: training and
+  validation F1 grow together up to depth 10, then the training F1 keeps growing while the validation F1 stays flat.}
+  \caption{Decision tree: training and validation F1 as a function of \texttt{max\_depth}, with the other
+    hyperparameters fixed at their best value (YOUTUBE on the left, TWITTER on the right; mean and standard deviation over
+  the 5 folds).}
+  \label{fig:albero_profondita}
+\end{figure}
+
+Class weights do not help the tree: on YOUTUBE and SKYPE we have a tie (+0.001 and +0.002) and on the other applications
+they lower the F1 by 0.01 to 0.02. A deep tree can already build leaves where even an application with 3\% of the
+flows is the majority. The weights only change the vote of the mixed leaves: on TWITTER they raise the recall from
+0.44 to 0.71, but make the precision drop from 0.69 to 0.26. The tree performs well because most of the information
+is in specific values of a few features (the initial TCP windows, the maximum packet sizes, port 80): a tree isolates
+a value with two splits, without assuming any shape of the boundary. Indeed the eight most important features for
+the tree (mean decrease in impurity) are the seven with the highest mutual information in the EDA plus
+\feat{Destination.Port_80}. However, some of this information can be shortcuts: TCP window values depend on the
+servers configuration and on the proxy. DROPBOX is recognized mostly from its flows with inverted direction, which depend
+on how the traffic was captured. This is not leakage between training and test, but on another network the performance
+could be lower. Two variants, which we did not adopt, give small gains: the entropy criterion instead of Gini
+(from +0.000 to +0.008) and pruning with \feat{ccp_alpha} = $10^{-5}$ (YOUTUBE from 0.871 to 0.877).
+
+\paragraph{Random forest.}
+With 100 trees, 6 out of 36 features for each split and 30\% of the flows per tree, the mean F1 is 0.771, below
+the single tree. The forest is better on YOUTUBE (+0.015), AMAZON (+0.011) and DROPBOX (+0.007), but worse on the other
+7 applications, especially on TWITTER ($-0.108$). Without class weights (the option chosen for 9 applications out of 10),
+the forest is very cautious on the rare applications: on TWITTER it has a precision of 0.94 but a recall of
+0.28 (0.69 and 0.44 for the tree). The forest predicts the application only if the average probability given by
+its trees is above 0.5 and for a rare application the trees often do not agree. Probably it depends on the constraints
+that we set to limit the training time (30\% of the flows and 6 features per split), which we didn't tune
+because the forest is only an additional comparison. The trees number is not the issue: on YOUTUBE the F1 goes from 0.863,
+with 10 trees, to 0.887, with 100, and only to 0.889, with 300. The forest costs about 4 times as much as the tree
+in training (41 s instead of 10 s per fold) and 8 times in prediction.
+
+\paragraph{MLP: model and training.}
+The network has dense layers with the same activation and a single output neuron, the logit $z$
+of the application: $P(\text{app}) = \sigma(z)$ and the loss is the binary cross entropy. With
+\feat{balanced} the positives are weighted in the loss by the ratio between negatives and
+positives, which goes from 2 (YOUTUBE) to 33 (CLOUDFLARE). This is the same ratio between
+the weights of the two classes used by the scikit-learn models. The early stopping chooses the number of epochs:
+for each fold we set aside 10\% of the training part, taken by whole \feat{Flow.ID}, and we stop the training when
+the loss on this set does not improve for 5 epochs (100 at most), keeping the weights of the best epoch.
+We do not use the validation fold for this matter because if used, the validation F1 of the MLP would be optimistic
+and not comparable with the other models. The normalization is computed on the remaining 90\%.
+
+\paragraph{MLP: search on YOUTUBE.}
+A full grid with all the tested values would have about 700 configurations, i.e. more than 3500 trainings with the 5
+folds, hence on YOUTUBE we search in stages, each one starting from the best configuration of the previous one:
+(A) 12 networks, from (64) with 2 thousand parameters to (4096, 2048, 1024) with 10.6 million, for each learning
+rate $\in \{10^{-4}, 3\cdot10^{-4}, 10^{-3}\}$, with \feat{tanh}, batch size 256, Adam \cite{adam} and \feat{balanced};
+(B) batch $\in \{256, 512, 2048\}$ for each learning rate; (C) \feat{tanh} vs.\ \feat{relu}; (D) \feat{class_weight};
+(E) Adam vs.\ SGD with momentum 0.9. Network and learning rate are searched both together because they interact with
+each other (Figure~\ref{fig:mlp_rete_lr}): the best learning rate decreases when the network grows
+($10^{-3}$ up to about 40 thousand parameters, $10^{-4}$ from 1.7 million and above), and with $10^{-3}$ the largest
+network loses 0.04 of F1. The F1 grows as the size of the network does up to about 700 thousand parameters
+(0.779 with a single layer of 64 neurons, 0.826 with (128, 64, 32), 0.856 with (1024, 512, 256)), then
+it almost stops: the three largest networks gain at most 0.008, but the time per fold goes from
+56 s to 146, 213 and 562 s. The small networks underfit: with (128, 64, 32) the training F1 is 0.834 and the validation
+F1 is 0.826, both low. So we chose to keep (1024, 512, 256), which gets almost all of the gain and it's much
+lighter, even for the attacks in Section 3 and 4.
+
+\begin{figure}[tb]
+  \centering
+  \begin{minipage}[b]{0.40\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,trim={0 0 0 26bp},clip]{mlp_youtube_heatmap_architecture_lr.png}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.57\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{mlp_youtube_validation_curve_lr.png}
+  \end{minipage}
+  \Description{Left: heatmap of the validation F1 of the MLP on YOUTUBE for 12 network sizes and 3 learning rates, the F1
+    grows with the size of the network and the best learning rate gets smaller as the network grows. Right: training and
+  validation F1 of the final network against the learning rate, with the maximum at 3e-4.}
+  \caption{MLP on YOUTUBE. On the left, stage A: the validation F1 for each network (hidden layers) and learning rate,
+    with \texttt{tanh}, batch size 256, Adam and \texttt{balanced}. On the right, the validation curve on the learning rate
+  for the chosen network with batch size 512 (mean and standard deviation over the 5 folds).}
+  \label{fig:mlp_rete_lr}
+\end{figure}
+
+In the following stages the best choices are batch size 512 with learning rate $3\cdot10^{-4}$ (0.8570, tied
+with batch size 2048 and $10^{-3}$, 0.8566), \feat{tanh} (\feat{relu} 0.850) and Adam (SGD 0.826 with learning rate 0.1).
+On YOUTUBE \feat{balanced} and no weights are tied (0.8570 vs.\ 0.8567), because the application is 34\% of the
+flows. The final configuration is therefore (1024, 512, 256), \feat{tanh}, learning rate $3\cdot10^{-4}$, batch size 512,
+Adam, \feat{balanced}, with the validation F1 $0.857 \pm 0.005$ and the training F1 0.877. The loss of a neural network
+is not convex, so we repeated the cross-validation with two other seeds (different initial weights).
+Over the three seeds in total, the mean F1 is $0.8584 \pm 0.0012$, a smaller variation than between the folds.
+Differences of a few thousandths between configurations are therefore just noise.
+
+\paragraph{MLP: the other nine applications.}
+The detectors of the other nine applications are not attacked in Section 3, and a staged search for each of them
+would take days of training. So they use a fixed configuration, the network (128, 64, 32) with \feat{tanh}, batch size 256
+and Adam, and for each application we choose only the learning rate and the class weights. Each of them chooses $10^{-3}$
+and no weight: \feat{balanced} lowers the F1 by 0.03 (AMAZON) to 0.22 (FACEBOOK). With few positives the weight is large,
+so the network pushes many negatives above the threshold of 0.5 and the precision decreases more than the recall increases.
+The mean F1 of the MLP on the 10 applications is 0.684, but 9 applications use the small network, which on YOUTUBE
+stops at 0.826, so this value underestimates the MLP.
+
+\paragraph{Why the MLP stays below the tree.}
+Even on YOUTUBE the MLP (0.857) stays below the tree (0.871) and the forest (0.887), and the largest network tried
+gets only to 0.865 (with batch size 512). The training F1 of the MLP is 0.877, against the tree 0.947: the network
+cannot even reproduce the training set as the tree does. Our interpretation, not tested with a separate experiment,
+is that the information is in specific values of a few features, as seen above. The tree isolates a value with
+two splits and it does not depend on the normalization, the MLP computes continuous functions of weighted sums
+of all the features, on values compressed by $\log(1+x)$ and Min-Max, and it needs many neurons and large weights
+to build a narrow region around the value.
+
+\subsection{Classifier evaluation}
+\label{sec:valutazione}
+
+\paragraph{Validation comparison.}
+The Table~\ref{tab:confronto} summarizes the validation F1 of all the classifiers. The decision tree has the highest
+mean (0.783) and is better than the MLP, RBF-kernel SVM and than all of the linear models on the 10 applications.
+The random forest is second (0.771). The comparison has two limits: the MLP uses the small network for the other
+9 applications, but on YOUTUBE the tree beats even the best network; the kernel SVM has been validated only on a sample
+of 2\% and with more data would improve. So the tree is the best of them all, as we trained them. TWITTER is the
+most difficult application for every model and SKYPE is always on the last three (they are among the applications
+whose best single feature is the weakest in the EDA). The easiest ones, instead, depend on the model: FACEBOOK,
+WINDOWS\_UPDATE and DROPBOX are the easiest for the tree and the forest, AMAZON, DROPBOX and YOUTUBE for the linear
+models. YOUTUBE is an exception: no single feature separates it, but it has the most flows (34\%), so the models have
+many examples. Also the costs are different: the average training per fold is 5--6 s, for the linear models, 10 s
+for the tree, 41 s for the forest and 48 s for the MLP (with a dedicated GPU), meanwhile the prediction of a
+validation fold (about 80 thousand flows) needs 0.007 s for the MLP, 0.1--0.2 s for the linear models and
+the tree, and 0.85 s for the forest. These times were measured on different computers, so they are only indicative.
+
+\begin{table}[tb]
+  \centering
+  \small
+  \caption{Class 1 validation F1 (average over 5 folds) for each application and classifier. RBF-kernel SVM is validated
+  over a sample of a 2\% of the training set. Last row: mean on the 10 applications.}
+  \label{tab:confronto}
+  \begin{tabular}{lccccccc}
+    \toprule
+    App & Log.\ reg. & Lin.\ SVM & RBF SVM & Tree & Forest & MLP & Random \\
+    \midrule
+    YOUTUBE        & 0.659 & 0.656 & 0.744 & 0.871 & 0.887 & 0.857 & 0.339 \\
+    AMAZON         & 0.721 & 0.719 & 0.770 & 0.855 & 0.867 & 0.814 & 0.172 \\
+    GMAIL          & 0.322 & 0.320 & 0.433 & 0.677 & 0.673 & 0.586 & 0.083 \\
+    WINDOWS\_UPDATE & 0.455 & 0.406 & 0.684 & 0.901 & 0.899 & 0.818 & 0.069 \\
+    MICROSOFT      & 0.307 & 0.306 & 0.494 & 0.747 & 0.733 & 0.609 & 0.106 \\
+    FACEBOOK       & 0.568 & 0.471 & 0.785 & 0.920 & 0.919 & 0.864 & 0.055 \\
+    DROPBOX        & 0.690 & 0.668 & 0.717 & 0.880 & 0.888 & 0.848 & 0.047 \\
+    SKYPE          & 0.203 & 0.201 & 0.290 & 0.678 & 0.658 & 0.530 & 0.058 \\
+    TWITTER        & 0.114 & 0.113 & 0.229 & 0.534 & 0.426 & 0.282 & 0.035 \\
+    CLOUDFLARE     & 0.270 & 0.246 & 0.514 & 0.765 & 0.757 & 0.628 & 0.027 \\
+    \midrule
+    Mean          & 0.431 & 0.411 & 0.566 & 0.783 & 0.771 & 0.684 & 0.099 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Test set: decision tree.}
+The chosen classifier is the decision tree. For each application we retrain it on the whole training set with its
+best hyperparameters and we evaluate it a single time on the test set (Table~\ref{tab:test}). In addition to the
+metrics covered in the course, we report PR-AUC, the area under the precision-recall curve: unlike the AUC-ROC,
+it doesn't use the true negatives, so it is more informative when the positives are few.
+The test F1 is near to that of the validation for all the applications (on average 0.791 vs.\ 0.783,
+differences from +0.000 to +0.022), so the hyperparameters choice did not overfit the trees to the validation folds.
+It's always a little higher, probably because the final tree uses the whole training set, about 25\% flows more than
+the training part of a fold. The accuracy is high for all the applications (from 0.914 to 0.991), but it doesn't say
+much: the majority class alone is up to 0.97. The most difficult applications stay the same of the validation:
+TWITTER (F1 0.556, with a recall of 0.459), GMAIL (0.687) and SKYPE (0.697). The precision is higher than the recall
+for 9 applications, YOUTUBE is the exception (0.849 and 0.907), as it is already in the validation with \feat{balanced}.
+On YOUTUBE the tree has a higher F1 than the MLP (0.877 vs.\ 0.861) but a lower AUC-ROC and PR-AUC
+(0.933 and 0.850 vs.\ 0.972 and 0.948). This probably depends on the fact that the score of a tree is the fraction
+of positives in the leaf: with small and almost pure leaves it takes only a few different values, so the tree
+classifies well at the 0.5 threshold but ranks the flows worse than the MLP.
+
+\begin{table}[tb]
+  \centering
+  \small
+  \caption{Metrics on the test set. Decision tree (the chosen classifier) for each application. Last row: the YOUTUBE MLP
+  used in the Section 3 and 4, for information only.}
+  \label{tab:test}
+  \begin{tabular}{lcccccc}
+    \toprule
+    App & Accuracy & Precision & Recall & F1 & AUC-ROC & PR-AUC \\
+    \midrule
+    YOUTUBE        & 0.914 & 0.849 & 0.907 & 0.877 & 0.933 & 0.850 \\
+    AMAZON         & 0.954 & 0.887 & 0.838 & 0.862 & 0.959 & 0.896 \\
+    GMAIL          & 0.955 & 0.754 & 0.630 & 0.687 & 0.912 & 0.711 \\
+    WINDOWS\_UPDATE & 0.988 & 0.929 & 0.887 & 0.908 & 0.977 & 0.935 \\
+    MICROSOFT      & 0.948 & 0.786 & 0.718 & 0.751 & 0.893 & 0.675 \\
+    FACEBOOK       & 0.991 & 0.948 & 0.895 & 0.920 & 0.979 & 0.941 \\
+    DROPBOX        & 0.989 & 0.934 & 0.840 & 0.884 & 0.959 & 0.900 \\
+    SKYPE          & 0.963 & 0.704 & 0.689 & 0.697 & 0.836 & 0.515 \\
+    TWITTER        & 0.974 & 0.704 & 0.459 & 0.556 & 0.844 & 0.541 \\
+    CLOUDFLARE     & 0.987 & 0.783 & 0.753 & 0.768 & 0.929 & 0.701 \\
+    \midrule
+    MLP, YOUTUBE   & 0.898 & 0.796 & 0.939 & 0.861 & 0.972 & 0.948 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{The detector of Section 3 and 4.}
+The attacks we run with ART in Section 3 need the gradient of the model, which a tree does not have, so in the Section 3 and 4 the YOUTUBE detector is the MLP,
+even if the tree in validation performs better. We train it with the final configuration on the 90\% of the training
+set (363\,268 flows), using the remaining 10\% (40\,490) for the early stopping, that stops at the 50th epoch and
+keeps the weights of the epoch n.\ 45. On the test set it has an accuracy of 0.898, precision 0.796, recall 0.939,
+F1 0.861 and AUC-ROC 0.972 (Table~\ref{tab:test}). The F1 is in line with the validation one (0.857), so the choice of
+the hyperparameters did not overfit the model to the validation folds. The recall is much higher than the precision
+because of \feat{balanced}, which shifts the errors towards the false positives. A recall this high is what we need
+in Section 3, where the detector needs to really find the application before getting attacked. These metrics are only
+informative: the choice of the classifier was already done on the validation.
