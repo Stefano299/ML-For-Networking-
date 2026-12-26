@@ -149,7 +149,7 @@ positives, which goes from 2 (YOUTUBE) to 33 (CLOUDFLARE). This is the same rati
 the weights of the two classes used by the scikit-learn models. The early stopping chooses the number of epochs:
 for each fold we set aside 10\% of the training part, taken by whole \feat{Flow.ID}, and we stop the training when
 the loss on this set does not improve for 5 epochs (100 at most), keeping the weights of the best epoch.
-We do not use the validation fold for this matter because if used, the validation F1 of the MLP would be optimistic
+We do not use the validation fold for this, otherwise the validation F1 of the MLP would be optimistic
 and not comparable with the other models. The normalization is computed on the remaining 90\%.
 
 \paragraph{MLP: search on YOUTUBE.}
@@ -227,9 +227,9 @@ most difficult application for every model and SKYPE is always on the last three
 whose best single feature is the weakest in the EDA). The easiest ones, instead, depend on the model: FACEBOOK,
 WINDOWS\_UPDATE and DROPBOX are the easiest for the tree and the forest, AMAZON, DROPBOX and YOUTUBE for the linear
 models. YOUTUBE is an exception: no single feature separates it, but it has the most flows (34\%), so the models have
-many examples. Also the costs are different: the average training per fold is 5--6 s, for the linear models, 10 s
+many examples. Also the costs are different: the average training per fold is 5 to 6 s, for the linear models, 10 s
 for the tree, 41 s for the forest and 48 s for the MLP (with a dedicated GPU), meanwhile the prediction of a
-validation fold (about 80 thousand flows) needs 0.007 s for the MLP, 0.1--0.2 s for the linear models and
+validation fold (about 80 thousand flows) needs 0.007 s for the MLP, 0.1 to 0.2 s for the linear models and
 the tree, and 0.85 s for the forest. These times were measured on different computers, so they are only indicative.
 
 \begin{table}[tb]
@@ -271,7 +271,7 @@ much: the majority class alone is up to 0.97. The most difficult applications st
 TWITTER (F1 0.556, with a recall of 0.459), GMAIL (0.687) and SKYPE (0.697). The precision is higher than the recall
 for 9 applications, YOUTUBE is the exception (0.849 and 0.907), as it is already in the validation with \feat{balanced}.
 On YOUTUBE the tree has a higher F1 than the MLP (0.877 vs.\ 0.861) but a lower AUC-ROC and PR-AUC
-(0.933 and 0.850 vs.\ 0.972 and 0.948). This probably depends on the fact that the score of a tree is the fraction
+(0.933 and 0.850 vs.\ 0.972 and 0.948). This is probably because the score of a tree is the fraction
 of positives in the leaf: with small and almost pure leaves it takes only a few different values, so the tree
 classifies well at the 0.5 threshold but ranks the flows worse than the MLP.
 
