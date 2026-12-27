@@ -67,11 +67,13 @@ PGD_STEP_FRACTION = 0.1
 
 # Which features the attacker can change and in which direction (docs/SECTION3_CONTROLLABLE_FEATURES.md).
 # "none": every feature, any direction (3.1, 3.2). "client": the main case of 3.3, the user's device pads and delays
-# its packets and sets its TCP window (12 features). "client_no_set": the same without the TCP window (extra of 3B)
+# its packets and sets its TCP window (12 features). Extras of 3.3: "client_no_set", the same without the TCP window
+# (11 features), and "client_no_delay", only padding and TCP window (4 features)
 CONSTRAINTS = {
     "none": None,
     "client": feature_directions(["fwd"], ["pad", "delay", "set"]),
     "client_no_set": feature_directions(["fwd"], ["pad", "delay"]),
+    "client_no_delay": feature_directions(["fwd"], ["pad", "set"]),
 }
 
 
@@ -216,6 +218,37 @@ def run_attack(classifier, attack, eps, X, y_bin, features=None, constraint="non
     lo, hi = constraint_bounds(X, features, constraint)
     X_adv = art_attack.generate(X, y=y, mask=attack_mask(lo, hi))
     return np.clip(X_adv, lo, hi).astype(np.float32)
+
+
+def projected_pgd(model, eps, X, y_bin, features=None, constraint="client"):
+    # PGD that respects the bounds [lo, hi] of the constraint at every step (extra of 3.3 and 3.4), while run_attack
+    # clips to them only at the end. ART can't do it, because its mask has no directions. Same settings as the PGD of
+    # run_attack (PGD_PARAMS, step PGD_STEP_FRACTION * eps, no random start), untargeted, with the true labels y_bin
+    # (0/1). model: the MLP, not the ART classifier. eps = 0 returns a copy of X
+    X = np.asarray(X, dtype=np.float32)
+    lo, hi = constraint_bounds(X, features, constraint)
+    if eps == 0:
+        return X.copy()
+    device = next(model.parameters()).device
+    batch_size, X_adv = PGD_PARAMS["batch_size"], []
+    for start in range(0, len(X), batch_size):
+        batch = slice(start, start + batch_size)
+        x0, low, high = (torch.tensor(a[batch], device=device) for a in (X, lo, hi))
+        # the loss grows when the logit goes down for class 1 and up for class 0
+        sign = torch.tensor(np.where(np.asarray(y_bin)[batch] == 1, -1, 1), device=device)
+        x = x0.clone()
+        for _ in range(PGD_PARAMS["max_iter"]):
+            x.requires_grad_(True)
+            grad, = torch.autograd.grad((sign * model(x).reshape(-1)).sum(), x)
+            with torch.no_grad():
+                # drop the components that would leave the bounds, so the step is spent on allowed changes
+                grad[((x <= low) & (grad < 0)) | ((x >= high) & (grad > 0))] = 0
+                x = x + PGD_STEP_FRACTION * eps * grad / grad.norm(dim=1, keepdim=True).clamp(min=1e-12)
+                x = torch.clamp(x, low, high)  # projection on the bounds
+                delta = x - x0                 # projection on the L2 ball: it only shrinks delta, so x stays in [lo, hi]
+                x = x0 + delta * (eps / delta.norm(dim=1, keepdim=True).clamp(min=1e-12)).clamp(max=1)
+        X_adv.append(x.cpu().numpy())
+    return np.clip(np.concatenate(X_adv), lo, hi)
 
 
 def adversarial_training(X_tr, y_tr, X_es, y_es, params, eps_train, constraint="none", features=None, ratio=0.5,
