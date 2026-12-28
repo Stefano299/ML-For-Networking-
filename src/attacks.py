@@ -1,12 +1,11 @@
 """
 Section 3: shared code for the attacks on the detector of the group's app (docs/SECTION3_PLAN.md, step 0).
 
-Every Section 3 notebook (03a random noise, 03b ART attacks, 03c adversarial training, 03d summary, and
-03_adversarial, their merge) starts with
+The notebook of Section 3 (notebooks/03_adversarial.ipynb) starts with
 
     d = load_detector()
 
-and uses the functions below, so that the three parts attack the same detector on the same test set, with the same
+and uses the functions below, so that all its parts (3.1-3.4) attack the same detector on the same test set, with the same
 epsilon grid, the same attack settings, the same metrics and the same columns in the results files.
 
 The perturbations are added to the SCALED features (in [0, 1], what the detector sees). epsilon is the L2 norm of
